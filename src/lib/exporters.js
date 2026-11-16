@@ -201,10 +201,26 @@ export const exportInvoiceService = (service, spareparts = [], payments = []) =>
     doc.text(lines, 16, y); y += lines.length * 5 + 3;
   }
   if (service.actions) {
-    doc.setFont('helvetica', 'bold'); doc.text('Tindakan / Riwayat Penggantian:', 16, y); y += 5;
+    doc.setFont('helvetica', 'bold'); doc.text('Detail Pekerjaan / Tindakan:', 16, y); y += 5;
     doc.setFont('helvetica', 'normal');
     const lines = doc.splitTextToSize(String(service.actions), 178);
     doc.text(lines, 16, y); y += lines.length * 5 + 3;
+  }
+  if (service.notes) {
+    doc.setFont('helvetica', 'bold'); doc.text('Keterangan Tambahan:', 16, y); y += 5;
+    doc.setFont('helvetica', 'normal');
+    const lines = doc.splitTextToSize(String(service.notes), 178);
+    doc.text(lines, 16, y); y += lines.length * 5 + 3;
+  }
+  if (service.work_status || service.estimated_duration) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    const jobInfo = [
+      service.work_status ? `Status Pengerjaan: ${service.work_status}` : '',
+      service.estimated_duration ? `Durasi: ${service.estimated_duration}` : '',
+    ].filter(Boolean).join('  |  ');
+    doc.text(jobInfo, 16, y);
+    y += 8;
   }
 
   const rows = spareparts.map((part, index) => [
