@@ -111,18 +111,42 @@ export default function SoftwarePage() {
     }
   };
 
+  const refreshProject = async (projectId) => {
+    const { data, error } = await supabase
+      .from('software_projects')
+      .select('*')
+      .eq('id', projectId)
+      .single();
+    if (error) {
+      toast.error('Gagal memperbarui status pembayaran: ' + error.message);
+      return;
+    }
+    setProjects((current) => current.map((project) => project.id === projectId ? data : project));
+    setViewing((current) => current?.id === projectId ? data : current);
+  };
+
   const handleInvoice = async (p) => {
     try {
-      const { data: rab } = await supabase.from('rabs').select('id').eq('project_id', p.id).maybeSingle();
+      const [{ data: rab }, { data: payments, error: paymentError }] = await Promise.all([
+        supabase.from('rabs').select('id').eq('project_id', p.id).maybeSingle(),
+        supabase.from('business_payments').select('*').eq('source_type', 'software_project').eq('source_id', p.id)
+          .order('payment_date', { ascending: false }).order('created_at', { ascending: false }),
+      ]);
+      if (paymentError) throw paymentError;
       let items = [];
       if (rab) {
-        const { data } = await supabase.from('rab_items').select('*').eq('rab_id', rab.id);
+        const { data, error } = await supabase.from('rab_items').select('*').eq('rab_id', rab.id);
+        if (error) throw error;
         items = data || [];
       }
-      downloadProjectInvoice(p, items);
-      toast.success('Invoice PDF diunduh');
+      const latestProject = await supabase.from('software_projects').select('*').eq('id', p.id).single();
+      if (latestProject.error) throw latestProject.error;
+      downloadProjectInvoice(latestProject.data, items, payments || []);
+      toast.success(String(latestProject.data.payment_status || '').toLowerCase() === 'lunas'
+        ? 'Kuitansi pembayaran diunduh'
+        : 'Invoice PDF diunduh');
     } catch (err) {
-      toast.error('Gagal membuat invoice');
+      toast.error('Gagal membuat dokumen: ' + err.message);
     }
   };
 
@@ -251,7 +275,7 @@ export default function SoftwarePage() {
       )}
 
       {viewing && (
-        <ProjectViewModal project={viewing} rab={viewRab} rabItems={viewRabItems} onClose={() => setViewing(null)} onInvoice={() => handleInvoice(viewing)} canEdit={canEdit} />
+        <ProjectViewModal project={viewing} rab={viewRab} rabItems={viewRabItems} onClose={() => setViewing(null)} onInvoice={() => handleInvoice(viewing)} onPaymentsChanged={() => refreshProject(viewing.id)} canEdit={canEdit} />
       )}
 
       {rabModal && (
@@ -398,7 +422,7 @@ function ProjectForm({ open, onClose, editing, onSaved }) {
 }
 
 // ---------- Project View ----------
-function ProjectViewModal({ project, rab, rabItems, onClose, onInvoice, canEdit }) {
+function ProjectViewModal({ project, rab, rabItems, onClose, onInvoice, onPaymentsChanged, canEdit }) {
   const Row = ({ label, value }) => (
     <div className="flex gap-2 py-1.5 text-sm">
       <span className="w-32 shrink-0 text-slate-500">{label}</span>
@@ -410,7 +434,7 @@ function ProjectViewModal({ project, rab, rabItems, onClose, onInvoice, canEdit 
       footer={
         <div className="flex gap-2 justify-end">
           <button onClick={onInvoice} className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium text-white bg-brand-600 hover:bg-brand-700">
-            <Download size={16} /> Download Invoice
+            <Download size={16} /> Download {String(project.payment_status || '').toLowerCase() === 'lunas' ? 'Kuitansi' : 'Invoice'}
           </button>
         </div>
       }>
@@ -457,7 +481,7 @@ function ProjectViewModal({ project, rab, rabItems, onClose, onInvoice, canEdit 
           <span>Nilai Project</span><span>{formatRupiah(project.estimated_total)}</span>
         </div>
       </div>
-      <PaymentHistory sourceType="software_project" sourceId={project.id} customerName={project.customer_name} totalAmount={project.estimated_total} canEdit={canEdit} />
+      <PaymentHistory sourceType="software_project" sourceId={project.id} customerName={project.customer_name} totalAmount={project.estimated_total} canEdit={canEdit} onPaymentsChanged={onPaymentsChanged} />
     </Modal>
   );
 }
