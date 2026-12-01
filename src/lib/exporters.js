@@ -162,8 +162,7 @@ const drawPaidReceipt = (doc, { number, customerName, amount, paymentDescription
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(...blue);
   doc.setFontSize(10);
-  doc.text('Dumai,', 130, y);
-  doc.line(146, y + 1, 194, y + 1);
+  doc.text(`Dumai, ${paymentDate ? formatDate(paymentDate) : ''}`, 130, y, { maxWidth: 64 });
   doc.text('Penerima,', 130, y + 10);
   doc.addImage(RECEIVER_SIGNATURE, 'PNG', 145, y + 15, 30, 13);
   doc.line(130, y + 42, 194, y + 42);
