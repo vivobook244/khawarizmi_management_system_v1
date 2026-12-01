@@ -261,10 +261,61 @@ export const exportInvoiceService = (service, spareparts = [], payments = []) =>
   doc.text('Mohon lakukan pembayaran sesuai sisa tagihan. Terima kasih.', 16, afterY);
   return doc;
 };
-export const exportInvoiceProject = (project, rabItems) => {
+export const exportInvoiceProject = (project, rabItems, payments = []) => {
   const doc = new jsPDF();
-  headerBox(doc, 'INVOICE SOFTWARE PROJECT', `No: ${project.invoice_number || '-'}`);
+  const isPaid = String(project.payment_status || '').toLowerCase() === 'lunas';
+  const total = Number(project.estimated_total) || 0;
+  const paid = payments.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+  const remaining = Math.max(0, total - paid);
+  const latestPayment = payments[0] || {};
 
+  if (isPaid) {
+    drawDocumentHeader(doc, 'KUITANSI PEMBAYARAN', project.invoice_number);
+    let y = 66;
+    y = drawField(doc, 'Sudah diterima dari:', project.customer_name || '-', y);
+    y = drawField(doc, 'Uang sejumlah (angka):', formatRupiah(paid || total), y);
+    y = drawField(doc, 'Terbilang:', terbilang(paid || total), y);
+    y = drawField(doc, 'Untuk pembayaran:', `Pengembangan software ${project.title || '-'} - ${project.invoice_number || ''}`, y + 1);
+    y += 4;
+
+    doc.setTextColor(15, 61, 122);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text('Metode pembayaran:', 16, y);
+    const method = String(latestPayment.payment_method || '').toLowerCase();
+    const methods = ['Transfer', 'Tunai', 'Lainnya'];
+    [18, 70, 119].forEach((x, i) => {
+      doc.rect(x, y + 5, 4, 4);
+      const selected = i === 0 ? method === 'transfer' : i === 1 ? method === 'tunai' : !['transfer', 'tunai'].includes(method);
+      if (selected) {
+        doc.line(x + 0.7, y + 7, x + 1.7, y + 8);
+        doc.line(x + 1.7, y + 8, x + 3.4, y + 5.8);
+      }
+      doc.setFont('helvetica', 'normal');
+      doc.text(methods[i], x + 7, y + 8.5);
+    });
+    y += 22;
+    y = drawField(doc, 'Tanggal pembayaran:', latestPayment.payment_date ? formatDate(latestPayment.payment_date) : formatDate(project.updated_at || project.project_date), y);
+    y += 18;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(15, 61, 122);
+    doc.setFontSize(10);
+    doc.text('Dumai,', 130, y);
+    doc.line(146, y + 1, 194, y + 1);
+    doc.text('Penerima,', 130, y + 10);
+    doc.line(130, y + 42, 194, y + 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.text('KHAWARIZMI PROJECT', 105, 285, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Terima kasih atas kepercayaan Anda.', 105, 291, { align: 'center' });
+    return doc;
+  }
+
+  headerBox(doc, 'INVOICE SOFTWARE PROJECT', `No: ${project.invoice_number || '-'}`);
   let y = 56;
   doc.setFontSize(10);
   doc.setFont('helvetica', 'bold');
@@ -279,16 +330,10 @@ export const exportInvoiceProject = (project, rabItems) => {
   const rows = [];
   if (rabItems && rabItems.length) {
     rabItems.forEach((it, i) => {
-      rows.push([
-        i + 1,
-        it.name,
-        it.quantity,
-        formatRupiah(it.price),
-        formatRupiah(it.subtotal),
-      ]);
+      rows.push([i + 1, it.name, it.quantity, formatRupiah(it.price), formatRupiah(it.subtotal)]);
     });
   } else {
-    rows.push([1, project.title, 1, formatRupiah(project.estimated_total), formatRupiah(project.estimated_total)]);
+    rows.push([1, project.title, 1, formatRupiah(total), formatRupiah(total)]);
   }
 
   autoTable(doc, {
@@ -302,20 +347,18 @@ export const exportInvoiceProject = (project, rabItems) => {
   });
 
   let afterY = doc.lastAutoTable.finalY + 8;
-  const total = Number(project.estimated_total) || 0;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.text(`Nilai Project: ${formatRupiah(total)}`, 130, afterY); afterY += 6;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
-  doc.text(`Status Pembayaran: ${project.payment_status}`, 130, afterY); afterY += 6;
-  doc.text(`Sisa Pembayaran: ${formatRupiah(total - (project.amount_paid || 0))}`, 130, afterY);
+  doc.text(`Sudah Dibayar: ${formatRupiah(paid)}`, 130, afterY); afterY += 6;
+  doc.text(`Sisa Pembayaran: ${formatRupiah(remaining)}`, 130, afterY); afterY += 6;
+  doc.text(`Status Pembayaran: ${project.payment_status || 'Belum bayar'}`, 130, afterY);
   afterY += 14;
-
   doc.setFontSize(9);
-  doc.text('Terima kasih atas kepercayaan Anda.', 14, afterY);
+  doc.text('Mohon lakukan pembayaran sesuai sisa tagihan. Terima kasih.', 14, afterY);
   doc.text('Khawarizmi.project', 14, afterY + 5);
-
   return doc;
 };
 
@@ -420,8 +463,10 @@ export const downloadServiceInvoice = (service, spareparts, payments = []) => {
   downloadDoc(exportInvoiceService(service, spareparts, payments), `${prefix}-${service.invoice_number || service.id}.pdf`);
 };
 
-export const downloadProjectInvoice = (project, rabItems) => {
-  downloadDoc(exportInvoiceProject(project, rabItems), `Invoice-${project.invoice_number || project.id}.pdf`);
+export const downloadProjectInvoice = (project, rabItems, payments = []) => {
+  const isPaid = String(project.payment_status || '').toLowerCase() === 'lunas';
+  const prefix = isPaid ? 'Kuitansi' : 'Invoice';
+  downloadDoc(exportInvoiceProject(project, rabItems, payments), `${prefix}-${project.invoice_number || project.id}.pdf`);
 };
 
 export const downloadRabPdf = (project, rab, rabItems) => {
