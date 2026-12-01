@@ -106,6 +106,77 @@ const drawField = (doc, label, value, y, options = {}) => {
   return y + 14;
 };
 
+
+const RECEIVER_SIGNATURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAN4AAABhCAYAAAC4rT0JAAA...';
+
+const drawPaidReceipt = (doc, { number, customerName, amount, paymentDescription, latestPayment = {} }) => {
+  const blue = [15, 61, 122];
+  drawDocumentHeader(doc, 'KUITANSI PEMBAYARAN', number);
+  let y = 66;
+  y = drawField(doc, 'Sudah diterima dari:', customerName || '-', y);
+  y = drawField(doc, 'Uang sejumlah (angka):', formatRupiah(amount), y);
+  y = drawField(doc, 'Terbilang:', terbilang(amount), y);
+  y = drawField(doc, 'Untuk pembayaran:', paymentDescription, y + 1);
+  y += 2;
+
+  doc.setTextColor(...blue);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('Jenis pembayaran:', 16, y);
+  const paymentNote = String(latestPayment.notes || '').toLowerCase();
+  const kind = paymentNote.includes('dp') ? 'Uang muka (DP)' : paymentNote.includes('termin') ? 'Termin' : 'Pelunasan';
+  const kinds = ['Uang muka (DP)', 'Termin', 'Pelunasan', 'Lainnya'];
+  const drawCheck = (x, label, checked) => {
+    doc.rect(x, y + 5, 4, 4);
+    if (checked) {
+      doc.setLineWidth(0.7);
+      doc.line(x + 0.7, y + 7, x + 1.7, y + 8);
+      doc.line(x + 1.7, y + 8, x + 3.4, y + 5.8);
+      doc.setLineWidth(0.2);
+    }
+    doc.setFont('helvetica', 'normal');
+    doc.text(label, x + 7, y + 8.5);
+  };
+  [18, 67, 112, 158].forEach((x, i) => drawCheck(x, kinds[i], kind === kinds[i]));
+  y += 22;
+
+  doc.setFont('helvetica', 'bold');
+  doc.text('Metode pembayaran:', 16, y);
+  const method = String(latestPayment.payment_method || '').toLowerCase();
+  const methods = ['Transfer', 'Tunai', 'Lainnya'];
+  [18, 70, 119].forEach((x, i) => {
+    doc.rect(x, y + 5, 4, 4);
+    const selected = i === 0 ? method === 'transfer' : i === 1 ? method === 'tunai' : !['transfer', 'tunai'].includes(method);
+    if (selected) {
+      doc.line(x + 0.7, y + 7, x + 1.7, y + 8);
+      doc.line(x + 1.7, y + 8, x + 3.4, y + 5.8);
+    }
+    doc.setFont('helvetica', 'normal');
+    doc.text(methods[i], x + 7, y + 8.5);
+  });
+  y += 22;
+  const paymentDate = latestPayment.payment_date || latestPayment.created_at;
+  y = drawField(doc, 'Tanggal pembayaran:', paymentDate ? formatDate(paymentDate) : '', y);
+  y += 18;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(...blue);
+  doc.setFontSize(10);
+  doc.text('Dumai,', 130, y);
+  doc.line(146, y + 1, 194, y + 1);
+  doc.text('Penerima,', 130, y + 10);
+  doc.addImage(RECEIVER_SIGNATURE, 'PNG', 145, y + 15, 30, 13);
+  doc.line(130, y + 42, 194, y + 42);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.text('KHAWARIZMI PROJECT', 105, 285, { align: 'center' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Terima kasih atas kepercayaan Anda.', 105, 291, { align: 'center' });
+  return doc;
+};
+
 export const exportInvoiceService = (service, spareparts = [], payments = []) => {
   const doc = new jsPDF();
   const isPaid = String(service.payment_status || '').toLowerCase() === 'lunas';
@@ -119,67 +190,13 @@ export const exportInvoiceService = (service, spareparts = [], payments = []) =>
   drawDocumentHeader(doc, isPaid ? 'KUITANSI PEMBAYARAN' : 'INVOICE SERVICE', service.invoice_number);
 
   if (isPaid) {
-    let y = 66;
-    y = drawField(doc, 'Sudah diterima dari:', service.customer_name || '-', y);
-    y = drawField(doc, 'Uang sejumlah (angka):', formatRupiah(paid || total), y);
-    y = drawField(doc, 'Terbilang:', terbilang(paid || total), y);
-    y = drawField(doc, 'Untuk pembayaran:', `Jasa service ${service.device || 'perangkat'} - ${service.invoice_number || ''}`, y + 1);
-    y += 2;
-
-    doc.setTextColor(...blue);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.text('Jenis pembayaran:', 16, y);
-    const paymentNote = String(latestPayment.notes || '').toLowerCase();
-    const kind = paymentNote.includes('dp') ? 'Uang muka (DP)' : paymentNote.includes('termin') ? 'Termin' : 'Pelunasan';
-    const kinds = ['Uang muka (DP)', 'Termin', 'Pelunasan', 'Lainnya'];
-    const drawCheck = (x, label, checked) => {
-      doc.rect(x, y + 5, 4, 4);
-      if (checked) {
-        doc.setLineWidth(0.7);
-        doc.line(x + 0.7, y + 7, x + 1.7, y + 8);
-        doc.line(x + 1.7, y + 8, x + 3.4, y + 5.8);
-        doc.setLineWidth(0.2);
-      }
-      doc.setFont('helvetica', 'normal');
-      doc.text(label, x + 7, y + 8.5);
-    };
-    [18, 67, 112, 158].forEach((x, i) => drawCheck(x, kinds[i], kind === kinds[i]));
-    y += 22;
-
-    doc.setFont('helvetica', 'bold');
-    doc.text('Metode pembayaran:', 16, y);
-    const method = String(latestPayment.payment_method || '').toLowerCase();
-    const methods = ['Transfer', 'Tunai', 'Lainnya'];
-    [18, 70, 119].forEach((x, i) => {
-      doc.rect(x, y + 5, 4, 4);
-      const selected = i === 0 ? method === 'transfer' : i === 1 ? method === 'tunai' : !['transfer', 'tunai'].includes(method);
-      if (selected) {
-        doc.line(x + 0.7, y + 7, x + 1.7, y + 8);
-        doc.line(x + 1.7, y + 8, x + 3.4, y + 5.8);
-      }
-      doc.setFont('helvetica', 'normal');
-      doc.text(methods[i], x + 7, y + 8.5);
+    return drawPaidReceipt(doc, {
+      number: service.invoice_number,
+      customerName: service.customer_name,
+      amount: paid || total,
+      paymentDescription: `Jasa service ${service.device || 'perangkat'} - ${service.invoice_number || ''}`,
+      latestPayment,
     });
-    y += 22;
-    y = drawField(doc, 'Tanggal pembayaran:', latestPayment.payment_date ? formatDate(latestPayment.payment_date) : formatDate(service.updated_at || service.service_date), y);
-    y += 18;
-
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(...blue);
-    doc.setFontSize(10);
-    doc.text('Dumai,', 130, y);
-    doc.line(146, y + 1, 194, y + 1);
-    doc.text('Penerima,', 130, y + 10);
-    doc.line(130, y + 42, 194, y + 42);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.text('KHAWARIZMI PROJECT', 105, 285, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(100, 116, 139);
-    doc.text('Terima kasih atas kepercayaan Anda.', 105, 291, { align: 'center' });
-    return doc;
   }
 
   let y = 58;
@@ -270,49 +287,13 @@ export const exportInvoiceProject = (project, rabItems, payments = []) => {
   const latestPayment = payments[0] || {};
 
   if (isPaid) {
-    drawDocumentHeader(doc, 'KUITANSI PEMBAYARAN', project.invoice_number);
-    let y = 66;
-    y = drawField(doc, 'Sudah diterima dari:', project.customer_name || '-', y);
-    y = drawField(doc, 'Uang sejumlah (angka):', formatRupiah(paid || total), y);
-    y = drawField(doc, 'Terbilang:', terbilang(paid || total), y);
-    y = drawField(doc, 'Untuk pembayaran:', `Pengembangan software ${project.title || '-'} - ${project.invoice_number || ''}`, y + 1);
-    y += 4;
-
-    doc.setTextColor(15, 61, 122);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.text('Metode pembayaran:', 16, y);
-    const method = String(latestPayment.payment_method || '').toLowerCase();
-    const methods = ['Transfer', 'Tunai', 'Lainnya'];
-    [18, 70, 119].forEach((x, i) => {
-      doc.rect(x, y + 5, 4, 4);
-      const selected = i === 0 ? method === 'transfer' : i === 1 ? method === 'tunai' : !['transfer', 'tunai'].includes(method);
-      if (selected) {
-        doc.line(x + 0.7, y + 7, x + 1.7, y + 8);
-        doc.line(x + 1.7, y + 8, x + 3.4, y + 5.8);
-      }
-      doc.setFont('helvetica', 'normal');
-      doc.text(methods[i], x + 7, y + 8.5);
+    return drawPaidReceipt(doc, {
+      number: project.invoice_number,
+      customerName: project.customer_name,
+      amount: paid || total,
+      paymentDescription: `Pengembangan software ${project.title || '-'} - ${project.invoice_number || ''}`,
+      latestPayment,
     });
-    y += 22;
-    y = drawField(doc, 'Tanggal pembayaran:', latestPayment.payment_date ? formatDate(latestPayment.payment_date) : formatDate(project.updated_at || project.project_date), y);
-    y += 18;
-
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(15, 61, 122);
-    doc.setFontSize(10);
-    doc.text('Dumai,', 130, y);
-    doc.line(146, y + 1, 194, y + 1);
-    doc.text('Penerima,', 130, y + 10);
-    doc.line(130, y + 42, 194, y + 42);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.text('KHAWARIZMI PROJECT', 105, 285, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(100, 116, 139);
-    doc.text('Terima kasih atas kepercayaan Anda.', 105, 291, { align: 'center' });
-    return doc;
   }
 
   headerBox(doc, 'INVOICE SOFTWARE PROJECT', `No: ${project.invoice_number || '-'}`);
