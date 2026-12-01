@@ -226,7 +226,7 @@ export default function SoftwarePage() {
                         <div className="flex items-center justify-center gap-1">
                           <IconBtn title="Lihat" onClick={() => openView(p)}><Eye size={16} /></IconBtn>
                           <IconBtn title="RAB" onClick={() => openRab(p)}><ClipboardList size={16} /></IconBtn>
-                          <IconBtn title="Invoice" onClick={() => handleInvoice(p)}><FileText size={16} /></IconBtn>
+                          <IconBtn title={p.payment_status === "Lunas" ? "Kuitansi" : "Invoice"} onClick={() => handleInvoice(p)}><FileText size={16} /></IconBtn>
                           {canEdit && <IconBtn title="Edit" onClick={() => openEdit(p)}><Pencil size={16} /></IconBtn>}
                           {canEdit && <IconBtn title="Hapus" onClick={() => setDeleting(p)} danger><Trash2 size={16} /></IconBtn>}
                         </div>
@@ -254,7 +254,7 @@ export default function SoftwarePage() {
                   <div className="flex gap-1 flex-wrap">
                     <IconBtn title="Lihat" onClick={() => openView(p)}><Eye size={16} /></IconBtn>
                     <IconBtn title="RAB" onClick={() => openRab(p)}><ClipboardList size={16} /></IconBtn>
-                    <IconBtn title="Invoice" onClick={() => handleInvoice(p)}><FileText size={16} /></IconBtn>
+                    <IconBtn title={p.payment_status === "Lunas" ? "Kuitansi" : "Invoice"} onClick={() => handleInvoice(p)}><FileText size={16} /></IconBtn>
                     {canEdit && <IconBtn title="Edit" onClick={() => openEdit(p)}><Pencil size={16} /></IconBtn>}
                     {canEdit && <IconBtn title="Hapus" onClick={() => setDeleting(p)} danger><Trash2 size={16} /></IconBtn>}
                   </div>
