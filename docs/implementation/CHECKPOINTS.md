@@ -9,7 +9,7 @@ Authoritative status tracker. Update this file whenever a checkpoint changes.
 | P0.3 | Supabase schema, relations, RLS, triggers, RPC | IN PROGRESS | Initial schema and finance/procurement migrations inspected; runtime grants, live RLS, and edge cases remain |
 | P0.4 | Service and Software Development audit | IN PROGRESS | Service/Software forms, payment history, status handling, deletion, invoice/export flows inspected; acceptance and data-integrity gaps remain |
 | P0.5 | Finance, Procurement, Inventory audit | IN PROGRESS | Ledger, supplier procurement RPCs, stock adjustments, and payment triggers inspected; further consistency/security review remains |
-| P0.6 | Feature gap and risk analysis | NOT STARTED | |
+| P0.6 | Feature gap and risk analysis | IN PROGRESS | Initial risk register drafted from source audit; prioritization and cross-module dependency review remain | |
 | P0.7 | Implementation blueprint | NOT STARTED | |
 
 ## Completion requirements
