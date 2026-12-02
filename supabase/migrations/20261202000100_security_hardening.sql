@@ -77,7 +77,7 @@ GRANT UPDATE (full_name, phone) ON public.profiles TO authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.customers TO authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.spareparts TO authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.services TO authenticated;
-GRANT INSERT, UPDATE, DELETE ON public.service_spareparts TO authenticated;
+GRANT INSERT, DELETE ON public.service_spareparts TO authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.software_projects TO authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.rabs TO authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.rab_items TO authenticated;
@@ -86,9 +86,8 @@ GRANT INSERT, UPDATE, DELETE ON public.proposal_items TO authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.invoices TO authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.financial_transactions TO authenticated;
 GRANT INSERT, DELETE ON public.business_payments TO authenticated;
-GRANT INSERT, UPDATE, DELETE ON public.supplier_purchases TO authenticated;
-GRANT INSERT, UPDATE, DELETE ON public.supplier_purchase_items TO authenticated;
-GRANT INSERT, DELETE ON public.supplier_payments TO authenticated;
+-- Supplier tables are intentionally not writable through PostgREST. The
+-- SECURITY DEFINER procurement RPCs perform these writes after role checks.
 
 -- ---------------------------------------------------------------------------
 -- 3. Replace permissive policies with the application's role contract.
