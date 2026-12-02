@@ -14,3 +14,8 @@ Authoritative status tracker. Update this file whenever a checkpoint changes.
 
 ## Completion requirements
 A checkpoint is PASSED only when its scope has been inspected, findings are documented, required verification is complete, and the documentation commit SHA is recorded. A code implementation checkpoint additionally requires acceptance tests and relevant build/CI checks.
+
+
+## Audit documentation commit
+- Initial audit tracking files committed on branch `update-system`.
+- Commit: `bd128f1f2c54efba7fe5c3638d73bb9e8c58d6f4`
