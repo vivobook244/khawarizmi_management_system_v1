@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import { Field, TextInput, Select } from './FormFields';
+import ConfirmDialog from './ConfirmDialog';
 import { formatRupiah, formatDateShort, toRupiahInput, parseRupiahInput } from '../lib/format';
 import { Plus, Trash2 } from 'lucide-react';
 
@@ -12,6 +13,8 @@ export default function PaymentHistory({ sourceType, sourceId, customerName, tot
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(null);
+  const [deleteSaving, setDeleteSaving] = useState(false);
   const [amount, setAmount] = useState(0);
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
   const [paymentMethod, setPaymentMethod] = useState('Transfer');
@@ -33,21 +36,28 @@ export default function PaymentHistory({ sourceType, sourceId, customerName, tot
 
   useEffect(() => { load(); }, [sourceType, sourceId]);
 
-  const paid = useMemo(() => payments.reduce((sum, p) => sum + Number(p.amount || 0), 0), [payments]);
-  const remaining = Math.max(0, Number(totalAmount || 0) - paid);
+  const paid = useMemo(() => payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0), [payments]);
+  const normalizedTotal = Number(totalAmount);
+  const remaining = (Number.isFinite(normalizedTotal) ? normalizedTotal : 0) - paid;
+  const overpayment = Math.max(0, -remaining);
+  const payableRemaining = Math.max(0, remaining);
 
   const addPayment = async (event) => {
     event.preventDefault();
-    const value = Number(amount) || 0;
-    if (value <= 0) {
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0) {
       toast.error('Nominal pembayaran harus lebih dari 0');
       return;
     }
-    if (value > remaining) {
-      toast.error('Nominal melebihi sisa tagihan ' + formatRupiah(remaining));
+    if (!Number.isFinite(normalizedTotal) || normalizedTotal < 0) {
+      toast.error('Nilai pekerjaan tidak valid');
       return;
     }
-    if (!paymentDate) {
+    if (value > payableRemaining) {
+      toast.error('Nominal melebihi sisa tagihan ' + formatRupiah(payableRemaining));
+      return;
+    }
+    if (!paymentDate || !/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate))) {
       toast.error('Tanggal pembayaran wajib diisi');
       return;
     }
@@ -75,16 +85,20 @@ export default function PaymentHistory({ sourceType, sourceId, customerName, tot
     }
   };
 
-  const deletePayment = async (payment) => {
-    if (!window.confirm('Hapus pembayaran ' + formatRupiah(payment.amount) + '? Transaksi kas terkait juga akan dihapus.')) return;
+  const deletePayment = async () => {
+    if (!deleting || deleteSaving) return;
+    setDeleteSaving(true);
     try {
-      const { error } = await supabase.from('business_payments').delete().eq('id', payment.id);
+      const { error } = await supabase.from('business_payments').delete().eq('id', deleting.id);
       if (error) throw error;
       toast.success('Pembayaran dihapus dan kas diperbarui');
+      setDeleting(null);
       await load();
       onPaymentsChanged?.();
     } catch (err) {
       toast.error('Gagal menghapus pembayaran: ' + err.message);
+    } finally {
+      setDeleteSaving(false);
     }
   };
 
@@ -104,16 +118,17 @@ export default function PaymentHistory({ sourceType, sourceId, customerName, tot
         </div>
         <div className="rounded-lg bg-slate-50 dark:bg-slate-800 p-3">
           <p className="text-xs text-slate-500">Sisa Pembayaran</p>
-          <p className="font-semibold text-amber-600">{formatRupiah(remaining)}</p>
+          <p className={`font-semibold ${overpayment > 0 ? 'text-red-600' : remaining === 0 ? 'text-emerald-600' : 'text-amber-600'}`}>{formatRupiah(remaining)}</p>
+          {overpayment > 0 && <p className="text-xs text-red-600 mt-1">Kelebihan pembayaran {formatRupiah(overpayment)}</p>}
         </div>
       </div>
 
-      {canEdit && remaining > 0 && (
+      {canEdit && payableRemaining > 0 && (
         <form onSubmit={addPayment} className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 mb-3">
           <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">Catat Pembayaran Baru</p>
           <div className="grid sm:grid-cols-2 gap-x-3">
             <Field label="Nominal Pembayaran" required>
-              <TextInput value={toRupiahInput(amount)} onChange={(e) => setAmount(parseRupiahInput(e.target.value))} inputMode="numeric" placeholder="0" />
+              <TextInput value={toRupiahInput(amount)} onChange={(e) => setAmount(parseRupiahInput(e.target.value))} inputMode="numeric" placeholder="0" error={amount !== '' && (!Number.isFinite(Number(amount)) || Number(amount) <= 0 || Number(amount) > payableRemaining) ? 'Nominal harus lebih dari 0 dan tidak melebihi sisa tagihan' : undefined} />
             </Field>
             <Field label="Tanggal Pembayaran" required>
               <TextInput type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} />
@@ -158,7 +173,7 @@ export default function PaymentHistory({ sourceType, sourceId, customerName, tot
                   </td>
                   <td className="py-2 text-right font-medium text-emerald-600 whitespace-nowrap">{formatRupiah(payment.amount)}</td>
                   {canEdit && <td className="py-2 text-right">
-                    <button type="button" onClick={() => deletePayment(payment)} title="Hapus pembayaran" className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg">
+                    <button type="button" onClick={() => setDeleting(payment)} title="Hapus pembayaran" className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg">
                       <Trash2 size={14} />
                     </button>
                   </td>}
@@ -169,6 +184,13 @@ export default function PaymentHistory({ sourceType, sourceId, customerName, tot
         </div>
       )}
       <p className="text-[11px] text-slate-400 mt-2">Setiap pembayaran otomatis tercatat satu kali pada menu Keuangan sebagai kas masuk.</p>
+      <ConfirmDialog
+        open={!!deleting}
+        onClose={() => !deleteSaving && setDeleting(null)}
+        onConfirm={deletePayment}
+        loading={deleteSaving}
+        message={`Hapus pembayaran ${formatRupiah(deleting?.amount)}? Transaksi kas terkait juga akan dihapus.`}
+      />
     </section>
   );
 }
