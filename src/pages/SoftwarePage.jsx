@@ -495,6 +495,7 @@ function RabModal({ project, rab, onClose, onSaved, canEdit }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [viewMode, setViewMode] = useState(false);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     (async () => {
@@ -517,17 +518,40 @@ function RabModal({ project, rab, onClose, onSaved, canEdit }) {
     })();
   }, [project, rab, canEdit]);
 
-  const itemsTotal = items.reduce((a, it) => a + (Number(it.quantity) || 0) * (Number(it.price) || 0), 0);
-  const grandTotal = itemsTotal + (Number(additionalCost) || 0);
+  const validItems = items.filter((it) => it.name && it.name.trim());
+  const itemsTotal = validItems.reduce((total, it) => total + (Number(it.quantity) * Number(it.price)), 0);
+  const parsedAdditionalCost = Number(additionalCost);
+  const grandTotal = itemsTotal + (Number.isFinite(parsedAdditionalCost) ? parsedAdditionalCost : 0);
+
+  const validate = () => {
+    const nextErrors = {};
+    items.forEach((item, index) => {
+      const hasOtherValues = Boolean((item.category || '').trim() || (item.description || '').trim()
+        || Number(item.price) !== 0 || Number(item.quantity) !== 1);
+      if (!item.name?.trim()) {
+        if (hasOtherValues) nextErrors[`name_${index}`] = 'Nama item wajib diisi jika baris digunakan';
+        return;
+      }
+      const quantity = Number(item.quantity);
+      const price = Number(item.price);
+      if (!Number.isInteger(quantity) || quantity < 1) nextErrors[`quantity_${index}`] = 'Qty harus bilangan bulat minimal 1';
+      if (!Number.isFinite(price) || price < 0) nextErrors[`price_${index}`] = 'Harga tidak boleh negatif';
+    });
+    if (!Number.isFinite(parsedAdditionalCost) || parsedAdditionalCost < 0) {
+      nextErrors.additionalCost = 'Biaya tambahan harus bernilai 0 atau lebih';
+    }
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
 
   const addRow = () => setItems((a) => [...a, { name: '', category: '', description: '', quantity: 1, price: 0 }]);
   const updateRow = (idx, field, value) => setItems((a) => a.map((it, i) => i === idx ? { ...it, [field]: value } : it));
   const removeRow = (idx) => setItems((a) => a.filter((_, i) => i !== idx));
 
   const handleSave = async () => {
+    if (!validate()) return;
     setSaving(true);
     try {
-      const validItems = items.filter((it) => it.name && it.name.trim());
       let id = rabId;
       if (!id) {
         const { data, error } = await supabase.from('rabs').insert({
@@ -562,7 +586,9 @@ function RabModal({ project, rab, onClose, onSaved, canEdit }) {
         if (eIns) throw eIns;
       }
 
-      await supabase.from('software_projects').update({ rab_total: itemsTotal, estimated_total: grandTotal }).eq('id', project.id);
+      const { error: projectUpdateError } = await supabase.from('software_projects')
+        .update({ rab_total: itemsTotal, estimated_total: grandTotal }).eq('id', project.id);
+      if (projectUpdateError) throw projectUpdateError;
 
       toast.success('RAB berhasil disimpan');
       onSaved();
@@ -602,16 +628,16 @@ function RabModal({ project, rab, onClose, onSaved, canEdit }) {
         {items.map((it, idx) => (
           <div key={idx} className="grid grid-cols-12 gap-2 items-start">
             <div className="col-span-12 sm:col-span-3">
-              <TextInput value={it.name} onChange={(e) => updateRow(idx, 'name', e.target.value)} placeholder="Nama item" disabled={viewMode} />
+              <TextInput value={it.name} onChange={(e) => updateRow(idx, 'name', e.target.value)} placeholder="Nama item" disabled={viewMode} error={errors[`name_${idx}`]} />
             </div>
             <div className="col-span-6 sm:col-span-2">
               <TextInput value={it.category} onChange={(e) => updateRow(idx, 'category', e.target.value)} placeholder="Kategori" disabled={viewMode} />
             </div>
             <div className="col-span-6 sm:col-span-2">
-              <TextInput type="number" min="1" value={it.quantity} onChange={(e) => updateRow(idx, 'quantity', e.target.value)} placeholder="Qty" disabled={viewMode} />
+              <TextInput type="number" min="1" step="1" value={it.quantity} onChange={(e) => updateRow(idx, 'quantity', e.target.value)} placeholder="Qty" disabled={viewMode} error={errors[`quantity_${idx}`]} />
             </div>
             <div className="col-span-7 sm:col-span-2">
-              <TextInput value={toRupiahInput(it.price)} onChange={(e) => updateRow(idx, 'price', parseRupiahInput(e.target.value))} inputMode="numeric" placeholder="Harga" disabled={viewMode} />
+              <TextInput value={toRupiahInput(it.price)} onChange={(e) => updateRow(idx, 'price', parseRupiahInput(e.target.value))} inputMode="numeric" placeholder="Harga" disabled={viewMode} error={errors[`price_${idx}`]} />
             </div>
             <div className="col-span-4 sm:col-span-2 text-right text-sm font-medium pt-2 text-slate-700 dark:text-slate-300">
               {formatRupiah((Number(it.quantity) || 0) * (Number(it.price) || 0))}
@@ -636,7 +662,10 @@ function RabModal({ project, rab, onClose, onSaved, canEdit }) {
       <div className="mt-5 border-t border-slate-200 dark:border-slate-800 pt-4">
         <div className="flex items-center justify-end gap-3 mb-2">
           <label className="text-sm text-slate-600 dark:text-slate-400">Biaya Tambahan:</label>
-          <TextInput value={toRupiahInput(additionalCost)} onChange={(e) => setAdditionalCost(parseRupiahInput(e.target.value))} inputMode="numeric" className="!w-40" disabled={viewMode} />
+          <div>
+            <TextInput value={toRupiahInput(additionalCost)} onChange={(e) => setAdditionalCost(parseRupiahInput(e.target.value))} inputMode="numeric" className="!w-40" disabled={viewMode} error={errors.additionalCost} />
+            {errors.additionalCost && <p className="text-xs text-red-600 mt-1">{errors.additionalCost}</p>}
+          </div>
         </div>
         <div className="flex justify-between text-sm"><span className="text-slate-500">Total Item</span><span className="font-medium">{formatRupiah(itemsTotal)}</span></div>
         <div className="flex justify-between text-base font-bold text-slate-900 dark:text-white mt-1"><span>Grand Total</span><span>{formatRupiah(grandTotal)}</span></div>
