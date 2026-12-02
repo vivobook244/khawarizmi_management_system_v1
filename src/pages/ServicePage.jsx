@@ -354,6 +354,7 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
     estimated_total: 0, actions: '', notes: '', service_date: new Date().toISOString().slice(0, 10),
   });
   const [items, setItems] = useState([]);
+  const [originalItems, setOriginalItems] = useState([]);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
 
@@ -372,8 +373,15 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
         service_date: editing.service_date || new Date().toISOString().slice(0, 10),
       });
       (async () => {
-        const { data } = await supabase.from('service_spareparts').select('*').eq('service_id', editing.id);
+        const { data, error } = await supabase.from('service_spareparts').select('*').eq('service_id', editing.id);
+        if (error) {
+          toast.error('Gagal memuat sparepart service: ' + error.message);
+          setItems([]);
+          setOriginalItems([]);
+          return;
+        }
         setItems(data || []);
+        setOriginalItems(data || []);
       })();
     } else {
       setForm({
@@ -382,11 +390,12 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
         estimated_total: 0, actions: '', notes: '', service_date: new Date().toISOString().slice(0, 10),
       });
       setItems([]);
+      setOriginalItems([]);
     }
     setErrors({});
   }, [editing, open]);
 
-  const sparepartsTotal = items.reduce((a, it) => a + (Number(it.subtotal) || Number(it.quantity) * Number(it.price)), 0);
+  const sparepartsTotal = items.reduce((a, it) => a + ((Number(it.quantity) || 0) * (Number(it.price) || 0)), 0);
   const grandTotal = (Number(form.service_fee) || 0) + sparepartsTotal;
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
@@ -396,6 +405,33 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
     if (!form.customer_name.trim()) e.customer_name = 'Nama customer wajib diisi';
     if (!form.device.trim()) e.device = 'Perangkat wajib diisi';
     if (!form.service_date) e.service_date = 'Tanggal wajib diisi';
+
+    const serviceFee = Number(form.service_fee);
+    if (!Number.isFinite(serviceFee) || serviceFee < 0) e.service_fee = 'Biaya jasa tidak boleh negatif';
+
+    const requestedByPart = new Map();
+    items.forEach((item, index) => {
+      const quantity = Number(item.quantity);
+      const price = Number(item.price);
+      if (!item.sparepart_id) e[`sparepart_${index}`] = 'Pilih sparepart terlebih dahulu';
+      if (!Number.isInteger(quantity) || quantity < 1) e[`quantity_${index}`] = 'Qty minimal 1 dan harus bilangan bulat';
+      if (!Number.isFinite(price) || price < 0) e[`price_${index}`] = 'Harga tidak boleh negatif';
+      if (item.sparepart_id && Number.isInteger(quantity) && quantity > 0) {
+        requestedByPart.set(item.sparepart_id, (requestedByPart.get(item.sparepart_id) || 0) + quantity);
+      }
+    });
+
+    const previouslyUsedByPart = new Map();
+    originalItems.forEach((item) => {
+      previouslyUsedByPart.set(item.sparepart_id, (previouslyUsedByPart.get(item.sparepart_id) || 0) + Number(item.quantity || 0));
+    });
+    requestedByPart.forEach((quantity, sparepartId) => {
+      const part = spareparts.find((item) => item.id === sparepartId);
+      const available = Number(part?.stock || 0) + (previouslyUsedByPart.get(sparepartId) || 0);
+      if (!part) e.spareparts = 'Ada sparepart yang tidak ditemukan. Muat ulang halaman dan pilih kembali.';
+      else if (quantity > available) e.spareparts = `Stok ${part.name} tidak cukup. Tersedia ${available}.`;
+    });
+
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -513,12 +549,13 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
           <Field label="Tanggal Service" required error={errors.service_date}>
             <TextInput type="date" value={form.service_date} onChange={(e) => set('service_date', e.target.value)} error={errors.service_date} />
           </Field>
-          <Field label="Biaya Jasa Service">
+          <Field label="Biaya Jasa Service" error={errors.service_fee}>
             <TextInput
               value={toRupiahInput(form.service_fee)}
               onChange={(e) => set('service_fee', parseRupiahInput(e.target.value))}
               inputMode="numeric"
               placeholder="0"
+              error={errors.service_fee}
             />
           </Field>
           <Field label="Catatan Tambahan">
@@ -534,6 +571,7 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
               <Plus size={14} /> Tambah Item
             </button>
           </div>
+          {errors.spareparts && <p className="mb-2 text-xs text-rose-600">{errors.spareparts}</p>}
           {items.length === 0 ? (
             <p className="text-xs text-slate-400 py-2">Belum ada sparepart dipilih. Stok akan otomatis berkurang saat service disimpan.</p>
           ) : (
@@ -549,12 +587,14 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
                         </option>
                       ))}
                     </Select>
+                    {errors[`sparepart_${idx}`] && <p className="mt-1 text-xs text-rose-600">{errors[`sparepart_${idx}`]}</p>}
                   </div>
                   <div className="col-span-4 sm:col-span-2">
-                    <TextInput type="number" min="1" value={it.quantity} onChange={(e) => updateSparepartRow(idx, 'quantity', e.target.value)} placeholder="Qty" />
+                    <TextInput type="number" min="1" step="1" value={it.quantity} onChange={(e) => updateSparepartRow(idx, 'quantity', e.target.value)} placeholder="Qty" error={errors[`quantity_${idx}`]} />
+                    {errors[`quantity_${idx}`] && <p className="mt-1 text-xs text-rose-600">{errors[`quantity_${idx}`]}</p>}
                   </div>
                   <div className="col-span-6 sm:col-span-3">
-                    <TextInput value={toRupiahInput(it.price)} onChange={(e) => updateSparepartRow(idx, 'price', parseRupiahInput(e.target.value))} inputMode="numeric" placeholder="Harga" />
+                    <TextInput value={toRupiahInput(it.price)} onChange={(e) => updateSparepartRow(idx, 'price', parseRupiahInput(e.target.value))} inputMode="numeric" placeholder="Harga" error={errors[`price_${idx}`]} />
                   </div>
                   <div className="col-span-2 sm:col-span-1 text-right text-sm font-medium pt-2 text-slate-700 dark:text-slate-300">
                     {formatRupiah((Number(it.quantity) || 0) * (Number(it.price) || 0))}
