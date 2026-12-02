@@ -36,33 +36,84 @@ Status: IN PROGRESS
 - `20261030000300_activity_based_finance.sql`
 - `20261030000400_supplier_procurement_rpc.sql`
 
-### Initial schema entities observed
-- profiles, customers, spareparts, services, service_spareparts
-- software_projects, rabs, rab_items
-- proposals, proposal_items, invoices
+### Entities observed
+- Core: profiles, customers, spareparts, services, service_spareparts, software_projects, rabs, rab_items, proposals, proposal_items, invoices.
+- Finance: financial_transactions, business_payments.
+- Procurement: supplier_purchases, supplier_purchase_items, supplier_payments, supplier_purchase_balances view.
 
-### Later finance/procurement entities observed
-- financial_transactions, business_payments
-- supplier_purchases, supplier_purchase_items, supplier_payments
-- supplier_purchase_balances view
-
-### Security findings requiring remediation/verification
+### Security findings requiring verification/remediation
 1. The initial `profiles_update_own` policy limits updates to the current user's row but does not limit updateable columns. The inspected migration does not show a database-level guard preventing a user from changing their own `role`. Verify actual grants/triggers and prioritize a safe role-management policy.
-2. `financial_transactions` policies permit all authenticated users to select, insert, update, and delete rows. This is broader than the role restrictions used by core business tables.
+2. `financial_transactions` policies permit all authenticated users to select, insert, update, and delete rows.
 3. Procurement tables use `FOR ALL TO authenticated USING (true) WITH CHECK (true)`, granting broad authenticated write access at the RLS-policy layer.
-4. The inspected SECURITY DEFINER RPC definitions do not include explicit caller-role checks or explicit EXECUTE privilege revocations/grants. Confirm effective function privileges and API exposure in the live Supabase project before drawing a runtime conclusion.
+4. Inspected SECURITY DEFINER RPC definitions do not include explicit caller-role checks or explicit EXECUTE privilege revocations/grants. Confirm effective function privileges and API exposure in the live Supabase project before drawing a runtime conclusion.
 5. The tracked `.env` contains only `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` variable names. These are browser configuration values, not a service-role secret based on the names; nevertheless remove environment files from Git history/current tracking and manage deploy values via environment settings. Verify actual values/rotation policy privately; do not publish them.
-6. No live Supabase policy/grant inspection or runtime authorization test has been performed yet.
+6. No live Supabase policy/grant inspection or runtime authorization test has been performed.
 
-### Important integrity paths to inspect further
-- Service sparepart stock decrement/restore triggers.
-- Business payment -> financial ledger trigger.
-- Payment status recalculation after insert/delete and total changes.
-- Supplier payment -> expense ledger trigger.
-- Supplier purchase RPC atomicity and stock receipt trigger.
-- Deletion/cancellation/reversal behavior for posted procurement and linked finance records.
+### Integrity paths observed
+- Service sparepart stock is decremented/restored through database triggers on service_spareparts insert/delete.
+- Business payment rows are mirrored into the financial ledger by a trigger; a unique payment reference is used to prevent duplicate ledger rows.
+- Business payment triggers recalculate the associated service/project payment status after payment changes.
+- Supplier payments are mirrored to expense ledger entries by a trigger.
+- Supplier purchase item inserts increase sparepart stock and update purchase total; the later RPC migration locks the purchase row and validates posted status.
+- Supplier payment RPC locks the purchase, calculates paid total, and rejects payments exceeding purchase total.
+- Live catalog privileges, trigger behavior under failure/concurrency, and cancellation/reversal flows remain unverified.
+
+## P0.4 — Service and Software Development workflows
+Status: IN PROGRESS
+
+### Service workflow observed
+- Service list supports search, work-status/payment-status filters, sorting, pagination, Excel export, PDF invoice/receipt, detail view, edit, and delete.
+- Service form captures customer/device/problem, work status, fees/estimate, notes, and sparepart usage.
+- Service edit currently updates the service row, deletes existing sparepart links, then re-inserts selected links as separate client requests. Each request can trigger stock restoration/decrement. This sequence is not atomic from the frontend; a failure partway through can leave service data and stock links inconsistent.
+- Service deletion similarly deletes sparepart links and service row as separate requests. Failure between requests can leave partial state.
+- Work status is directly selectable from the form; the inspected UI does not enforce a transition graph or required checklist/approval gates.
+- No explicit device asset identity/history, intake checklist, customer approval, technician assignment, QC, handover confirmation, or warranty workflow was found in the inspected ServicePage flow. These are audit-level gaps, not proof that no related functionality exists anywhere else in the repo.
+
+### Software Development workflow observed
+- Project list supports search/status filter, pagination, Excel export, project invoice/receipt, detail view, edit, delete, and RAB management/PDF export.
+- RAB save creates/updates the RAB header, deletes existing RAB items, re-inserts the item set, then updates project totals using multiple client requests. The sequence is not atomic; partial failure can leave header/items/project totals out of sync.
+- Project work status is directly selectable; no explicit lifecycle transition enforcement or approval gates were observed in the inspected form.
+- Payment history is shared with Service and tied to source type/source ID.
+- No dedicated requirements, scope approval, change request, delivery acceptance, deployment, or post-delivery warranty workflow was observed in the inspected SoftwarePage flow.
+
+### Shared payment history observations
+- `PaymentHistory` records amount, date, method, and optional notes; displays paid and remaining totals; allows authorized UI roles to add/delete payment records.
+- The UI hides add-payment controls once remaining balance is zero and validates positive amount, but database-side overpayment enforcement and role enforcement need verification.
+- Deleting a business payment also deletes its linked cash-ledger row through the trigger relationship; this is destructive financial history rather than a reversal/audit event.
+- The UI's role check is not a security boundary; RLS must enforce actual permissions.
+
+## P0.5 — Finance, procurement, and inventory
+Status: IN PROGRESS
+
+### Finance
+- Finance page lists income/expense ledger entries and calculates totals for the selected period.
+- Manual transactions can be created, edited, and deleted; rows linked to business payments are presented as source-managed and cannot be edited/deleted from the Finance page.
+- The ledger combines manual entries with payment-trigger-generated entries.
+- Broad authenticated RLS policies on financial_transactions remain a high-priority authorization risk pending live verification.
+
+### Procurement
+- Procurement page uses `create_supplier_purchase` and `record_supplier_payment` RPCs, and reads `supplier_purchase_balances`.
+- Purchase creation supports supplier, date, cash/credit terms, sparepart line items, quantities, and unit costs.
+- Supplier payments are separately recorded; the UI surfaces total purchase, paid amount, and outstanding payable.
+- Purchase creation and initial cash payment are separate RPC calls in the frontend. If the purchase succeeds and initial payment fails, the purchase remains recorded and the UI reports the partial outcome.
+- No void/cancel/reversal workflow is exposed in the inspected ProcurementPage.
+
+### Inventory
+- Sparepart page supports item CRUD, low-stock alerts, manual stock adjustment, and search/category filtering.
+- Stock adjustment UI captures an optional reason, but the inspected handler only updates the `spareparts.stock` value; it does not persist the reason or create a stock movement/audit record.
+- Sparepart form allows direct editing of stock and purchase price, which can bypass procurement movement history.
+- Procurement item receipt increases stock through a database trigger. Service sparepart usage decreases stock through insert triggers and deletion restores it.
+- A unified stock movement ledger (opening balance, procurement receipt, service consumption, adjustment, return, void/reversal) was not observed in the inspected files.
+
+## Cross-cutting risks and candidate design direction
+- Move multi-step service/RAB/procurement operations into transactional database functions or another server-side transaction boundary.
+- Establish role/permission matrix at database level; UI role checks should only shape UX.
+- Preserve immutable financial and stock histories using reversal/void entries instead of deleting posted records.
+- Introduce a stock movement ledger as the auditable source for stock changes, with current stock maintained transactionally.
+- Add explicit workflow state transitions and required evidence/approvals where appropriate.
+- Separate source inspection findings from live Supabase/runtime verification; no production data or secrets were accessed.
 
 ## Audit limitations
-- Findings above are based on GitHub source and migration files on `update-system`.
-- No live Supabase SQL catalog, production data, browser session, build, or end-to-end test has been inspected in this checkpoint.
-- No application code or database migration has been changed as part of the audit so far.
+- Findings are based on GitHub source and migration files on `update-system`.
+- No live Supabase SQL catalog, production data, browser session, build, or end-to-end test has been inspected.
+- No application code or database migration has been changed as part of this audit.
