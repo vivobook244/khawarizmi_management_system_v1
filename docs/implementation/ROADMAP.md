@@ -1,17 +1,31 @@
 # Development Roadmap
 
-Roadmap ini adalah rencana awal. Prioritas final dapat berubah berdasarkan hasil Phase 0.
+This roadmap reflects the source audit and the proposed implementation blueprint. Phase ordering is dependency-driven; do not start feature work ahead of the security/data-integrity gate.
 
 ## Phase 0 — Repository & System Audit
-- P0.1 Repository, branch, baseline
-- P0.2 Frontend architecture and data access
-- P0.3 Supabase schema, relationships, RLS, triggers, RPC
-- P0.4 Service and Software Development workflows
-- P0.5 Finance, procurement, inventory
-- P0.6 Feature gap and risk analysis
-- P0.7 Implementation blueprint and acceptance criteria
+- P0.1 Repository, branch, baseline — PASSED
+- P0.2 Frontend architecture and data access — PASSED
+- P0.3 Supabase schema, relationships, RLS, triggers, RPC — source review complete; live verification pending
+- P0.4 Service and Software Development workflows — source review complete
+- P0.5 Finance, procurement, inventory — source review complete
+- P0.6 Feature gap and risk analysis — source review complete
+- P0.7 Implementation blueprint — draft for review
 
-## Phase 1 — Service Operations
+## Phase 1A — Security & Data Safety
+- Verify live Supabase schema, grants, RLS, function privileges, triggers, and deployed migrations.
+- Verify database backup and restore readiness.
+- Define and implement the role/permission matrix.
+- Protect profile role assignment and restrict finance/procurement writes.
+- Enforce stock availability and concurrency-safe stock updates.
+- Add security and database-integrity tests.
+
+## Phase 1B — Ledger & Atomic Operations
+- Introduce stock movement history and controlled opening-balance cutover.
+- Introduce financial void/reversal behavior.
+- Make service sparepart updates, RAB saves, proposal saves, supplier purchases, and payments atomic.
+- Add reconciliation for stock, payments, supplier balances, and finance ledger.
+
+## Phase 1C — Service Operations
 Goal: alur service terstruktur dari perangkat diterima hingga diserahkan.
 - P1.1 Digital check-in
 - P1.2 Device asset history
@@ -49,7 +63,7 @@ Goal: mengelola kontrak pemeliharaan perangkat dan pendapatan berulang.
 - P3.9 Maintenance history
 - P3.10 Contract integration test
 
-## Phase 4 — Business Intelligence
+## Phase 4 — Business Intelligence & UEM Integration
 - P4.1 Profit per job
 - P4.2 Sparepart cost analysis
 - P4.3 Service turnaround time
@@ -58,9 +72,12 @@ Goal: mengelola kontrak pemeliharaan perangkat dan pendapatan berulang.
 - P4.6 Recurring revenue report
 - P4.7 Business dashboard
 - P4.8 Financial reconciliation
+- Later extension: Windows endpoint agent, telemetry ingestion, alert correlation, ticket generation, and maintenance reporting.
 
 ## Architectural direction
-Service, Software Development, and IT Maintenance Contract remain distinct business workflows. Shared foundations may include customers, activity history, approvals, documents, payments, and notifications. Endpoint/UEM monitoring is a later extension, not a prerequisite for Phase 1.
+
+Service, Software Development, and IT Maintenance Contract remain distinct business workflows. Shared foundations may include customers, device identity, activity history, approvals, documents, payments, and notifications. Endpoint/UEM monitoring is downstream of reliable customer/device/service/contract records, not a prerequisite for stabilizing the current system.
 
 ## Prioritization rule
-Security and financial-data integrity findings from Phase 0 may require a remediation checkpoint before new business features.
+
+Security, transaction safety, and financial/inventory integrity are hard gates. Do not expand customer-facing or maintenance-contract workflows until these foundations pass their acceptance criteria.
