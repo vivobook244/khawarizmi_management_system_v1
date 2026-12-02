@@ -57,7 +57,7 @@ export default function PaymentHistory({ sourceType, sourceId, customerName, tot
       toast.error('Nominal melebihi sisa tagihan ' + formatRupiah(payableRemaining));
       return;
     }
-    if (!paymentDate || !/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate))) {
+    if (!paymentDate || !/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) || Number.isNaN(Date.parse(paymentDate))) {
       toast.error('Tanggal pembayaran wajib diisi');
       return;
     }
