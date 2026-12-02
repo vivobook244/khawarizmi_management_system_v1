@@ -149,3 +149,42 @@ Status: IN PROGRESS
 4. Add workflow gates and customer-facing capabilities only after the underlying records are reliable.
 5. Keep endpoint/UEM monitoring as a later integration phase, not a prerequisite for stabilizing the current service and maintenance operations platform.
 
+
+
+## P0.4 / P0.5 — Source audit completion notes
+
+The inspected frontend and migration scope is sufficient to close the source-review portions of P0.4 and P0.5. This is not a claim that production behavior has been tested.
+
+Additional source-level observations:
+- Proposal editing updates the proposal row, deletes all existing proposal items, and inserts the replacement items through separate browser requests. A failure can leave a proposal with missing or incomplete line items.
+- The supplier procurement RPC migration improves atomicity for purchase header and item creation and locks the purchase row while recording supplier payments. However, the frontend records an initial cash payment in a separate RPC call after purchase creation, so the overall cash-purchase workflow can still partially complete.
+- The supplier purchase item trigger locks the parent purchase row and rejects non-posted purchases. The supplier payment RPC rejects overpayment based on the locked purchase row and current payment total. These controls are useful foundations to preserve.
+- The procurement schema still permits broad authenticated table writes at the RLS-policy layer. SECURITY DEFINER functions need explicit caller authorization and carefully scoped EXECUTE privileges; actual effective privileges cannot be concluded from migration source alone.
+- Business payment insertion creates a linked income ledger row, and supplier payment insertion creates a linked expense ledger row. Current cascade/delete behavior remains incompatible with immutable posted financial history.
+
+## P0.6 — Risk analysis completion (source scope)
+
+Status: PASSED (SOURCE)
+
+The initial risk register is prioritized by dependency:
+1. Authorization and stock integrity are blocking controls.
+2. Financial and inventory movement history must be made auditable before expanding reports.
+3. Multi-step writes must become atomic before operational workflows grow.
+4. Service and customer-facing workflows follow only after the records and permissions are reliable.
+5. Contract maintenance and endpoint/UEM integration are later layers.
+
+Production risk severity still depends on live grants, policies, data, and runtime behavior. Do not interpret source-level risks as proof of a successful exploit or confirmed production incident.
+
+## P0.7 — Implementation blueprint
+
+Status: DRAFT FOR REVIEW
+
+See [IMPLEMENTATION-BLUEPRINT.md](IMPLEMENTATION-BLUEPRINT.md). It proposes:
+- preserving the current React/Vite/JavaScript/Supabase stack;
+- a security and data-safety gate before feature development;
+- transactional database operations for service, RAB, proposal, procurement, payment, and stock workflows;
+- append-only financial and stock movement histories;
+- phased service operations, customer experience, maintenance contracts, reporting, and later UEM integration;
+- additive migration, backup, reconciliation, testing, and rollback safeguards.
+
+No application code or database migration has been changed. Phase 1A must not begin until live Supabase state and backup/restore readiness have been reviewed.
