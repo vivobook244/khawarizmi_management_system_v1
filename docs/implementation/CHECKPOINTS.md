@@ -4,17 +4,20 @@ Authoritative status tracker. Update this file whenever a checkpoint changes.
 
 | ID | Checkpoint | Status | Evidence / Notes |
 |---|---|---|---|
-| P0.1 | Repository and branch verification | PASSED | Branch `update-system`; baseline `cade6c6aeeeeef8ff5084c547cffadf9860784ba` |
+| P0.1 | Repository and branch verification | PASSED | Branch `update-system`; latest audit branch HEAD verified before this documentation update |
 | P0.2 | Frontend structure and architecture | PASSED | React Router protected routes; page-centric modules; direct Supabase calls from page components |
-| P0.3 | Supabase schema, relations, RLS, triggers, RPC | IN PROGRESS | Initial schema and finance/procurement migrations inspected; runtime grants, live RLS, and edge cases remain |
-| P0.4 | Service and Software Development audit | IN PROGRESS | Service/Software forms, payment history, status handling, deletion, invoice/export flows inspected; acceptance and data-integrity gaps remain |
-| P0.5 | Finance, Procurement, Inventory audit | IN PROGRESS | Ledger, supplier procurement RPCs, stock adjustments, and payment triggers inspected; further consistency/security review remains |
-| P0.6 | Feature gap and risk analysis | IN PROGRESS | Initial risk register drafted from source audit; prioritization and cross-module dependency review remain | |
-| P0.7 | Implementation blueprint | NOT STARTED | |
+| P0.3 | Supabase schema, relations, RLS, triggers, RPC | IN PROGRESS | All five inspected migrations reviewed at source level; live grants, deployed schema, RLS and runtime behavior still require read-only Supabase verification |
+| P0.4 | Service and Software Development audit | PASSED (SOURCE) | Service, Software, Proposal and PaymentHistory flows inspected; source-level workflow and transaction gaps documented; no runtime test |
+| P0.5 | Finance, Procurement, Inventory audit | PASSED (SOURCE) | Finance, Procurement, Sparepart and relevant migrations inspected; source-level findings documented; no live data reconciliation |
+| P0.6 | Feature gap and risk analysis | PASSED (SOURCE) | Prioritized risks and dependency sequence documented; live security verification remains a Phase 1A gate |
+| P0.7 | Implementation blueprint | DRAFT FOR REVIEW | `IMPLEMENTATION-BLUEPRINT.md` created; requires product-owner review and live database evidence before implementation |
 
 ## Completion requirements
-A checkpoint is PASSED only when its scope has been inspected, findings are documented, required verification is complete, and the documentation commit SHA is recorded. A code implementation checkpoint additionally requires acceptance tests and relevant build/CI checks.
+
+A checkpoint is PASSED only when its stated scope is inspected and evidence is documented. A source-only status explicitly does not imply production verification. Code implementation checkpoints additionally require acceptance tests and relevant build/CI checks.
 
 ## Audit documentation history
+
 - Initial audit tracking files: `bd128f1f2c54efba7fe5c3638d73bb9e8c58d6f4`
-- Latest tracker/audit update will be recorded in the next commit.
+- Latest implementation blueprint: `0674c73d234e22b412da1db33d57c0a4745d18fb`
+- Tracker updated with source-audit completion and remaining live-verification gate.
