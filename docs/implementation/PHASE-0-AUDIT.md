@@ -117,3 +117,35 @@ Status: IN PROGRESS
 - Findings are based on GitHub source and migration files on `update-system`.
 - No live Supabase SQL catalog, production data, browser session, build, or end-to-end test has been inspected.
 - No application code or database migration has been changed as part of this audit.
+
+
+## P0.3 — Additional role and inventory findings
+- The initial migration's own header comment says profile role is protected, but the actual `profiles_update_own` policy only restricts the row by `auth.uid() = id`; no column-level restriction or role-protection trigger is present in that migration. This is a confirmed source-level mismatch, while exploitability still depends on table grants and any later/live controls.
+- `AuthContext` reads `id, full_name, role, phone, created_at` from the current user's profile and derives UI flags from that profile role. These client-side flags do not replace database authorization.
+- The service stock decrement trigger subtracts `NEW.quantity` from stock without checking that sufficient stock exists or raising an exception for a negative resulting balance. The form disables choosing zero-stock items, but this is only a UI constraint. A database-side invariant is required.
+- Core service and software project RLS policies are role-specific (admin/technician for service; admin/developer for software). Proposal writes are admin-only. This is a useful baseline to preserve while tightening finance/procurement policies.
+- Service/project delete triggers delete associated business payments; the payment-to-ledger foreign key cascades to the linked financial transaction. This means deleting a source record can erase its payment and cash-ledger history.
+
+## P0.6 — Initial feature gap and risk register
+Status: IN PROGRESS
+
+| Priority | Risk / gap | Source evidence | Recommended direction |
+|---|---|---|---|
+| P0 / Critical | Profile role self-update may be possible if grants permit | `profiles_update_own` policy has no role-column protection in inspected migration | Restrict profile updates to safe columns; admin-only role assignment through controlled server/database function; verify live grants |
+| P0 / Critical | Finance and procurement RLS is broad | Authenticated all-row policies on ledger and procurement tables | Define role/permission matrix and replace broad policies; verify RPC EXECUTE grants |
+| P0 / Critical | Stock can become negative | Stock decrement trigger has no quantity/availability guard | Enforce positive quantity and sufficient stock inside transaction/trigger; concurrency-safe row locking |
+| P1 / High | Financial history can be erased by deletes | Payment delete and source delete cascades remove linked ledger entries | Introduce void/reversal entries and immutable posted records |
+| P1 / High | Multi-step writes can partially succeed | Service sparepart replacement, RAB save, proposal item save, purchase + initial payment use multiple requests | Move workflows into transactional RPCs with validation and clear error handling |
+| P1 / High | Stock adjustments lack movement audit | Stock modal updates stock value only; reason is not persisted | Stock movement ledger and adjustment reason/actor/time |
+| P1 / High | Manual stock edits bypass movement source | Sparepart form directly updates stock | Separate stock metadata editing from stock quantity movements |
+| P1 / High | Workflow gates are weak or absent | Direct work-status selection in Service/Software forms | Explicit state transitions, approvals, checklists, QC and handover |
+| P2 / Medium | Domain/data access coupled to page UI | Page components issue Supabase requests directly | Add domain service layer with shared validation and transaction boundaries |
+| P2 / Medium | No automated test script observed | package.json scripts lack test command | Add unit/integration coverage around permissions, payments, stock and workflow |
+
+### Preliminary sequencing implications
+1. Resolve authorization and stock integrity before adding operational features.
+2. Establish immutable financial and inventory movement histories before expanding reporting.
+3. Make service, RAB, proposal and procurement writes transactional.
+4. Add workflow gates and customer-facing capabilities only after the underlying records are reliable.
+5. Keep endpoint/UEM monitoring as a later integration phase, not a prerequisite for stabilizing the current service and maintenance operations platform.
+
