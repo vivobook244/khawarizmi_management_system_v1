@@ -41,37 +41,29 @@ export default function ProcurementPage() {
 
   const submitPurchase = async (form) => {
     setSaving(true);
-    const { data, error } = await supabase.rpc('create_supplier_purchase', {
+    const { error } = await supabase.rpc('create_supplier_purchase_with_payment', {
       p_supplier_name: form.supplier_name.trim(),
       p_purchase_date: form.purchase_date,
       p_payment_terms: form.payment_terms,
       p_notes: form.notes.trim() || null,
-      p_items: form.items.map((i) => ({ sparepart_id: i.sparepart_id, quantity: Number(i.quantity), unit_cost: Number(i.unit_cost) })),
+      p_items: form.items.map((i) => ({
+        sparepart_id: i.sparepart_id,
+        quantity: Number(i.quantity),
+        unit_cost: Number(i.unit_cost),
+      })),
+      p_initial_payment: form.payment_terms === 'cash' ? Number(form.initial_payment) : 0,
+      p_payment_method: form.payment_terms === 'cash' ? form.payment_method : null,
+      p_payment_notes: form.payment_terms === 'cash' ? 'Pembayaran awal saat pengadaan' : null,
     });
+
+    setSaving(false);
     if (error) {
       toast.error('Pengadaan gagal: ' + error.message);
-      setSaving(false);
       return;
     }
-    if (form.payment_terms === 'cash' && Number(form.initial_payment) > 0) {
-      const payment = await supabase.rpc('record_supplier_payment', {
-        p_purchase_id: data,
-        p_amount: Number(form.initial_payment),
-        p_payment_date: form.purchase_date,
-        p_payment_method: form.payment_method,
-        p_notes: 'Pembayaran awal saat pengadaan',
-      });
-      if (payment.error) {
-        toast.error('Pengadaan tercatat, tetapi pembayaran awal gagal: ' + payment.error.message);
-        setSaving(false);
-        setCreateOpen(false);
-        await load();
-        return;
-      }
-    }
+
     toast.success('Pengadaan sparepart berhasil dicatat');
     setCreateOpen(false);
-    setSaving(false);
     await load();
   };
 
