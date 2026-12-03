@@ -105,7 +105,7 @@ export default function ProcurementPage() {
       <button onClick={() => setCreateOpen(true)} className="flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"><Plus size={16}/> Catat Pengadaan</button>
     </div>
     <div className="grid sm:grid-cols-3 gap-3 mb-5">
-      <Summary label="Total Pengadaan" amount={rows.reduce((s,r)=>s+Number(r.total_amount||0),0)} icon={Package}/>
+      <Summary label="Total Pengadaan" amount={rows.filter(r=>r.status === 'posted').reduce((s,r)=>s+Number(r.total_amount||0),0)} icon={Package}/>
       <Summary label="Sudah Dibayar" amount={rows.reduce((s,r)=>s+Number(r.paid_amount||0),0)} icon={Wallet}/>
       <Summary label="Hutang Supplier" amount={totalDebt} icon={CreditCard}/>
     </div>
