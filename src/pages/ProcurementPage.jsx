@@ -17,6 +17,7 @@ export default function ProcurementPage() {
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [payTarget, setPayTarget] = useState(null);
+  const [voidTarget, setVoidTarget] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
@@ -67,6 +68,20 @@ export default function ProcurementPage() {
     await load();
   };
 
+  const submitVoid = async (reason) => {
+    if (!voidTarget) return;
+    setSaving(true);
+    const { error } = await supabase.rpc('void_supplier_purchase', {
+      p_purchase_id: voidTarget.id,
+      p_reason: reason.trim(),
+    });
+    setSaving(false);
+    if (error) { toast.error('Pembatalan gagal: ' + error.message); return; }
+    toast.success('Pengadaan dibatalkan dan stok dikoreksi');
+    setVoidTarget(null);
+    await load();
+  };
+
   const submitPayment = async (form) => {
     setSaving(true);
     const { error } = await supabase.rpc('record_supplier_payment', {
@@ -98,13 +113,15 @@ export default function ProcurementPage() {
       <div className="border-b border-slate-100 dark:border-slate-800 p-4"><SearchInput value={search} onChange={setSearch} placeholder="Cari nama supplier..."/></div>
       {loading ? <div className="p-8 text-center text-sm text-slate-500">Memuat pengadaan...</div> : filtered.length === 0 ? <div className="p-8 text-center text-sm text-slate-500">Belum ada pengadaan sparepart.</div> :
       <div className="divide-y divide-slate-100 dark:divide-slate-800">{filtered.map((r)=><div key={r.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4">
-        <div><p className="font-semibold text-slate-800 dark:text-slate-100">{r.supplier_name}</p><p className="text-xs text-slate-500 mt-1">{formatDateShort(r.purchase_date)} · {r.payment_terms === 'cash' ? 'Tunai' : 'Kredit'}</p>
+        <div><p className="font-semibold text-slate-800 dark:text-slate-100">{r.supplier_name}</p><p className="text-xs text-slate-500 mt-1">{formatDateShort(r.purchase_date)} · {r.payment_terms === 'cash' ? 'Tunai' : 'Kredit'} · {r.status === 'void' ? 'Dibatalkan' : 'Aktif'}</p>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs"><span>Total: <b>{formatRupiah(r.total_amount)}</b></span><span>Dibayar: <b>{formatRupiah(r.paid_amount)}</b></span><span className={Number(r.outstanding_amount)>0?'text-amber-600':'text-emerald-600'}>Sisa: <b>{formatRupiah(r.outstanding_amount)}</b></span></div></div>
-        {Number(r.outstanding_amount)>0 && <button onClick={()=>setPayTarget(r)} className="self-start rounded-lg bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:bg-brand-950/50 dark:text-brand-300">Bayar Hutang</button>}
+        {r.status === 'posted' && Number(r.outstanding_amount)>0 && <button onClick={()=>setPayTarget(r)} className="self-start rounded-lg bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:bg-brand-950/50 dark:text-brand-300">Bayar Hutang</button>}
+        {r.status === 'posted' && Number(r.paid_amount || 0) === 0 && <button onClick={()=>setVoidTarget(r)} className="self-start rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-300">Batalkan</button>}
       </div>)}</div>}
     </div>
     {createOpen && <PurchaseForm parts={parts} onClose={()=>setCreateOpen(false)} onSubmit={submitPurchase} saving={saving}/>}
     {payTarget && <SupplierPaymentForm purchase={payTarget} onClose={()=>setPayTarget(null)} onSubmit={submitPayment} saving={saving}/>}
+    {voidTarget && <VoidPurchaseForm purchase={voidTarget} onClose={()=>setVoidTarget(null)} onSubmit={submitVoid} saving={saving}/>} 
   </div>;
 }
 
@@ -150,5 +167,15 @@ function SupplierPaymentForm({purchase,onClose,onSubmit,saving}) {
     <Field label="Tanggal Pembayaran" required><TextInput type="date" value={payment_date} onChange={e=>setDate(e.target.value)}/></Field>
     <Field label="Metode Pembayaran"><Select value={payment_method} onChange={e=>setMethod(e.target.value)}><option>Transfer</option><option>Tunai</option><option>Debit</option></Select></Field>
     <Field label="Catatan"><TextArea value={notes} onChange={e=>setNotes(e.target.value)}/></Field>
+  </Modal>;
+}
+
+
+function VoidPurchaseForm({purchase,onClose,onSubmit,saving}) {
+  const [reason,setReason]=useState('');
+  return <Modal open onClose={onClose} title="Batalkan Pengadaan" size="md" footer={<div className="flex justify-end gap-2"><button onClick={onClose} className="rounded-lg bg-slate-100 px-4 py-2 text-sm dark:bg-slate-800">Kembali</button><button disabled={saving || !reason.trim()} onClick={()=>onSubmit(reason)} className="rounded-lg bg-rose-600 px-4 py-2 text-sm text-white disabled:opacity-60">{saving?'Memproses...':'Konfirmasi Pembatalan'}</button></div>}>
+    <div className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">Stok akan dikurangi kembali. Pembatalan hanya tersedia jika belum ada pembayaran dan stok masih mencukupi. Riwayat pengadaan tetap disimpan.</div>
+    <p className="mb-3 text-sm font-semibold">{purchase.supplier_name} · {formatRupiah(purchase.total_amount)}</p>
+    <Field label="Alasan Pembatalan" required><TextArea value={reason} onChange={e=>setReason(e.target.value)} placeholder="Contoh: barang salah pesan atau transaksi dibatalkan supplier"/></Field>
   </Modal>;
 }
