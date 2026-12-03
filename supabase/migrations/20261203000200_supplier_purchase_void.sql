@@ -141,3 +141,6 @@ REVOKE INSERT, UPDATE, DELETE ON public.supplier_payments FROM authenticated;
 GRANT SELECT ON public.supplier_purchases TO authenticated;
 GRANT SELECT ON public.supplier_purchase_items TO authenticated;
 GRANT SELECT ON public.supplier_payments TO authenticated;
+
+-- Make the balance view respect the caller's admin-only table policies.
+ALTER VIEW public.supplier_purchase_balances SET (security_invoker = true);
