@@ -111,3 +111,33 @@ SELECT
 FROM public.supplier_purchases p
 LEFT JOIN public.supplier_payments pay ON pay.purchase_id = p.id
 GROUP BY p.id;
+
+-- Supplier procurement writes must go through the guarded SECURITY DEFINER RPCs.
+DROP POLICY IF EXISTS supplier_purchases_auth_all ON public.supplier_purchases;
+DROP POLICY IF EXISTS supplier_purchase_items_auth_all ON public.supplier_purchase_items;
+DROP POLICY IF EXISTS supplier_payments_auth_all ON public.supplier_payments;
+
+CREATE POLICY supplier_purchases_admin_all
+ON public.supplier_purchases
+FOR ALL TO authenticated
+USING (public.user_role() = 'admin')
+WITH CHECK (public.user_role() = 'admin');
+
+CREATE POLICY supplier_purchase_items_admin_all
+ON public.supplier_purchase_items
+FOR ALL TO authenticated
+USING (public.user_role() = 'admin')
+WITH CHECK (public.user_role() = 'admin');
+
+CREATE POLICY supplier_payments_admin_all
+ON public.supplier_payments
+FOR ALL TO authenticated
+USING (public.user_role() = 'admin')
+WITH CHECK (public.user_role() = 'admin');
+
+REVOKE INSERT, UPDATE, DELETE ON public.supplier_purchases FROM authenticated;
+REVOKE INSERT, UPDATE, DELETE ON public.supplier_purchase_items FROM authenticated;
+REVOKE INSERT, UPDATE, DELETE ON public.supplier_payments FROM authenticated;
+GRANT SELECT ON public.supplier_purchases TO authenticated;
+GRANT SELECT ON public.supplier_purchase_items TO authenticated;
+GRANT SELECT ON public.supplier_payments TO authenticated;
