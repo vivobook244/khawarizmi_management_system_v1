@@ -93,3 +93,21 @@ $$;
 
 REVOKE ALL ON FUNCTION public.void_supplier_purchase(uuid,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.void_supplier_purchase(uuid,text) TO authenticated;
+
+-- Keep cancelled purchases out of outstanding supplier debt.
+CREATE OR REPLACE VIEW public.supplier_purchase_balances AS
+SELECT
+  p.id,
+  p.supplier_name,
+  p.purchase_date,
+  p.payment_terms,
+  p.total_amount,
+  COALESCE(SUM(pay.amount), 0::numeric)::numeric(14,2) AS paid_amount,
+  CASE
+    WHEN p.status = 'void' THEN 0::numeric(14,2)
+    ELSE (p.total_amount - COALESCE(SUM(pay.amount), 0::numeric))::numeric(14,2)
+  END AS outstanding_amount,
+  p.status
+FROM public.supplier_purchases p
+LEFT JOIN public.supplier_payments pay ON pay.purchase_id = p.id
+GROUP BY p.id;
