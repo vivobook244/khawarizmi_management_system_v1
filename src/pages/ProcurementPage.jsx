@@ -196,7 +196,7 @@ function PurchaseDetail({purchase,onClose}) {
     const loadDetail=async()=>{
       setLoading(true);
       const [itemRes,paymentRes]=await Promise.all([
-        supabase.from('supplier_purchase_items').select('id,sparepart_name,quantity,unit_cost,line_total').eq('purchase_id',purchase.id).order('created_at'),
+        supabase.from('supplier_purchase_items').select('id,sparepart_name,quantity,unit_cost').eq('purchase_id',purchase.id),
         supabase.from('supplier_payments').select('id,amount,payment_date,payment_method,notes').eq('purchase_id',purchase.id).order('payment_date',{ascending:true}),
       ]);
       if(!active)return;
@@ -216,7 +216,7 @@ function PurchaseDetail({purchase,onClose}) {
       <h3 className="mb-2 text-sm font-semibold">Item Pengadaan</h3>
       <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
         <table className="w-full min-w-[520px] text-sm"><thead className="bg-slate-50 text-left dark:bg-slate-800"><tr><th className="p-3">Sparepart</th><th className="p-3 text-right">Qty</th><th className="p-3 text-right">Harga Satuan</th><th className="p-3 text-right">Subtotal</th></tr></thead>
-          <tbody>{items.map(item=><tr key={item.id} className="border-t border-slate-100 dark:border-slate-800"><td className="p-3">{item.sparepart_name}</td><td className="p-3 text-right">{item.quantity}</td><td className="p-3 text-right">{formatRupiah(item.unit_cost)}</td><td className="p-3 text-right font-medium">{formatRupiah(item.line_total ?? Number(item.quantity)*Number(item.unit_cost))}</td></tr>)}</tbody>
+          <tbody>{items.map(item=><tr key={item.id} className="border-t border-slate-100 dark:border-slate-800"><td className="p-3">{item.sparepart_name}</td><td className="p-3 text-right">{item.quantity}</td><td className="p-3 text-right">{formatRupiah(item.unit_cost)}</td><td className="p-3 text-right font-medium">{formatRupiah(Number(item.quantity)*Number(item.unit_cost))}</td></tr>)}</tbody>
         </table>
       </div>
       <h3 className="mb-2 mt-5 text-sm font-semibold">Riwayat Pembayaran</h3>
