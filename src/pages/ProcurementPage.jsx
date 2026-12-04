@@ -5,7 +5,7 @@ import Modal from '../components/Modal';
 import SearchInput from '../components/SearchInput';
 import { Field, TextInput, TextArea, Select } from '../components/FormFields';
 import { formatRupiah, toRupiahInput, parseRupiahInput, formatDateShort } from '../lib/format';
-import { Plus, Package, Wallet, CreditCard, Eye, Trash2 } from 'lucide-react';
+import { Plus, Package, Wallet, CreditCard, Eye, Trash2, Pencil } from 'lucide-react';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -16,6 +16,7 @@ export default function ProcurementPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState(null);
   const [payTarget, setPayTarget] = useState(null);
   const [voidTarget, setVoidTarget] = useState(null);
   const [detailTarget, setDetailTarget] = useState(null);
@@ -69,6 +70,29 @@ export default function ProcurementPage() {
     await load();
   };
 
+
+  const submitEditPurchase = async (form) => {
+    if (!editTarget) return;
+    setSaving(true);
+    const { error } = await supabase.rpc('update_supplier_purchase', {
+      p_purchase_id: editTarget.id,
+      p_supplier_name: form.supplier_name.trim(),
+      p_purchase_date: form.purchase_date,
+      p_payment_terms: form.payment_terms,
+      p_notes: form.notes.trim() || null,
+      p_items: form.items.map((i) => ({
+        sparepart_id: i.sparepart_id,
+        quantity: Number(i.quantity),
+        unit_cost: Number(i.unit_cost),
+      })),
+    });
+    setSaving(false);
+    if (error) { toast.error('Perubahan pengadaan gagal: ' + error.message); return; }
+    toast.success('Pengadaan berhasil diperbarui');
+    setEditTarget(null);
+    await load();
+  };
+
   const submitVoid = async (reason) => {
     if (!voidTarget) return;
     setSaving(true);
@@ -118,12 +142,15 @@ export default function ProcurementPage() {
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs"><span>Total: <b>{formatRupiah(r.total_amount)}</b></span><span>Dibayar: <b>{formatRupiah(r.paid_amount)}</b></span><span className={Number(r.outstanding_amount)>0?'text-amber-600':'text-emerald-600'}>Sisa: <b>{formatRupiah(r.outstanding_amount)}</b></span></div></div>
         <div className="flex flex-wrap items-center gap-2">
           <button onClick={()=>setDetailTarget(r)} className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"><Eye size={14}/> Detail</button>
+
+          {r.status === 'posted' && <button onClick={()=>setEditTarget(r)} className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300"><Pencil size={13}/> Edit</button>}
           {r.status === 'posted' && Number(r.outstanding_amount)>0 && <button onClick={()=>setPayTarget(r)} className="rounded-lg bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:bg-brand-950/50 dark:text-brand-300">Bayar Hutang</button>}
           {r.status === 'posted' && Number(r.paid_amount || 0) === 0 && <button onClick={()=>setVoidTarget(r)} className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-300">Batalkan</button>}
         </div>
       </div>)}</div>}
     </div>
     {createOpen && <PurchaseForm parts={parts} onClose={()=>setCreateOpen(false)} onSubmit={submitPurchase} saving={saving}/>}
+    {editTarget && <PurchaseForm key={editTarget.id} parts={parts} purchase={editTarget} onClose={()=>setEditTarget(null)} onSubmit={submitEditPurchase} saving={saving}/>} 
     {payTarget && <SupplierPaymentForm purchase={payTarget} onClose={()=>setPayTarget(null)} onSubmit={submitPayment} saving={saving}/>}
     {voidTarget && <VoidPurchaseForm purchase={voidTarget} onClose={()=>setVoidTarget(null)} onSubmit={submitVoid} saving={saving}/>}
     {detailTarget && <PurchaseDetail purchase={detailTarget} onClose={()=>setDetailTarget(null)}/>} 
@@ -132,7 +159,7 @@ export default function ProcurementPage() {
 
 function Summary({label,amount,icon:Icon}) { return <div className="app-panel p-4"><div className="flex items-center gap-2 text-xs text-slate-500"><Icon size={15}/>{label}</div><p className="mt-2 text-xl font-bold text-slate-900 dark:text-white">{formatRupiah(amount)}</p></div>; }
 
-function PurchaseForm({parts,onClose,onSubmit,saving}) {
+function PurchaseForm({parts,onClose,onSubmit,saving,purchase=null}) {
   const [supplier_name,setSupplier]=useState('');
   const [purchase_date,setDate]=useState(today());
   const [payment_terms,setTerms]=useState('cash');
@@ -140,11 +167,31 @@ function PurchaseForm({parts,onClose,onSubmit,saving}) {
   const [initial_payment,setInitial]=useState(0);
   const [notes,setNotes]=useState('');
   const [items,setItems]=useState([{sparepart_id:'',quantity:1,unit_cost:0}]);
+
+  const [loadingExisting,setLoadingExisting]=useState(Boolean(purchase));
+  useEffect(()=>{
+    if(!purchase)return;
+    let active=true;
+    const loadExisting=async()=>{
+      const {data,error}=await supabase.from('supplier_purchase_items').select('sparepart_id,quantity,unit_cost').eq('purchase_id',purchase.id);
+      if(!active)return;
+      if(error){onClose();return;}
+      setSupplier(purchase.supplier_name||'');
+      setDate(purchase.purchase_date||today());
+      setTerms(purchase.payment_terms||'credit');
+      setNotes(purchase.notes||'');
+      setItems((data||[]).map(item=>({sparepart_id:item.sparepart_id,quantity:item.quantity,unit_cost:Number(item.unit_cost)})));
+      setLoadingExisting(false);
+    };
+    loadExisting();
+    return ()=>{active=false;};
+  },[purchase?.id]);
   const total=items.reduce((s,i)=>s+(Number(i.quantity)||0)*(Number(i.unit_cost)||0),0);
   const update=(idx,key,value)=>setItems(a=>a.map((it,i)=>i===idx?{...it,[key]:value}:it));
   const submit=(e)=>{e.preventDefault();if(!supplier_name.trim()||items.some(i=>!i.sparepart_id||Number(i.quantity)<=0||Number(i.unit_cost)<0)){return;}onSubmit({supplier_name,purchase_date,payment_terms,payment_method,initial_payment:payment_terms==='cash'?total:0,notes,items});};
-  return <Modal open onClose={onClose} title="Catat Pengadaan Sparepart" size="xl" footer={<div className="flex justify-end gap-2"><button onClick={onClose} className="rounded-lg bg-slate-100 px-4 py-2 text-sm dark:bg-slate-800">Batal</button><button onClick={submit} disabled={saving} className="rounded-lg bg-brand-600 px-4 py-2 text-sm text-white disabled:opacity-60">{saving?'Menyimpan...':'Simpan Pengadaan'}</button></div>}>
+  return <Modal open onClose={onClose} title={purchase?"Edit Pengadaan Sparepart":"Catat Pengadaan Sparepart"} size="xl" footer={<div className="flex justify-end gap-2"><button onClick={onClose} className="rounded-lg bg-slate-100 px-4 py-2 text-sm dark:bg-slate-800">Batal</button><button onClick={submit} disabled={saving||loadingExisting} className="rounded-lg bg-brand-600 px-4 py-2 text-sm text-white disabled:opacity-60">{loadingExisting?"Memuat...":saving?"Menyimpan...":purchase?"Simpan Perubahan":"Simpan Pengadaan"}</button></div>}>
     <form onSubmit={submit} className="grid sm:grid-cols-2 gap-x-4">
+      {purchase && <div className="sm:col-span-2 mb-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">Riwayat pembayaran tidak diubah. Total tunai harus tetap sama dengan pembayaran yang sudah tercatat; total kredit tidak boleh lebih kecil dari jumlah yang sudah dibayar.</div>}
       <Field label="Supplier" required><TextInput value={supplier_name} onChange={e=>setSupplier(e.target.value)} placeholder="Nama supplier"/></Field>
       <Field label="Tanggal Pengadaan" required><TextInput type="date" value={purchase_date} onChange={e=>setDate(e.target.value)}/></Field>
       <Field label="Sumber Pembayaran" required><Select value={payment_terms} onChange={e=>setTerms(e.target.value)}><option value="cash">Tunai (langsung dibayar)</option><option value="credit">Kredit (hutang supplier)</option></Select></Field>
