@@ -5,7 +5,7 @@ import Modal from '../components/Modal';
 import SearchInput from '../components/SearchInput';
 import { Field, TextInput, TextArea, Select } from '../components/FormFields';
 import { formatRupiah, toRupiahInput, parseRupiahInput, formatDateShort } from '../lib/format';
-import { Plus, Package, Wallet, CreditCard, RefreshCw } from 'lucide-react';
+import { Plus, Package, Wallet, CreditCard, Eye, Trash2 } from 'lucide-react';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -18,6 +18,7 @@ export default function ProcurementPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [payTarget, setPayTarget] = useState(null);
   const [voidTarget, setVoidTarget] = useState(null);
+  const [detailTarget, setDetailTarget] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
@@ -115,13 +116,17 @@ export default function ProcurementPage() {
       <div className="divide-y divide-slate-100 dark:divide-slate-800">{filtered.map((r)=><div key={r.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4">
         <div><p className="font-semibold text-slate-800 dark:text-slate-100">{r.supplier_name}</p><p className="text-xs text-slate-500 mt-1">{formatDateShort(r.purchase_date)} · {r.payment_terms === 'cash' ? 'Tunai' : 'Kredit'} · {r.status === 'void' ? 'Dibatalkan' : 'Aktif'}</p>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs"><span>Total: <b>{formatRupiah(r.total_amount)}</b></span><span>Dibayar: <b>{formatRupiah(r.paid_amount)}</b></span><span className={Number(r.outstanding_amount)>0?'text-amber-600':'text-emerald-600'}>Sisa: <b>{formatRupiah(r.outstanding_amount)}</b></span></div></div>
-        {r.status === 'posted' && Number(r.outstanding_amount)>0 && <button onClick={()=>setPayTarget(r)} className="self-start rounded-lg bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:bg-brand-950/50 dark:text-brand-300">Bayar Hutang</button>}
-        {r.status === 'posted' && Number(r.paid_amount || 0) === 0 && <button onClick={()=>setVoidTarget(r)} className="self-start rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-300">Batalkan</button>}
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={()=>setDetailTarget(r)} className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200"><Eye size={14}/> Detail</button>
+          {r.status === 'posted' && Number(r.outstanding_amount)>0 && <button onClick={()=>setPayTarget(r)} className="rounded-lg bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:bg-brand-950/50 dark:text-brand-300">Bayar Hutang</button>}
+          {r.status === 'posted' && Number(r.paid_amount || 0) === 0 && <button onClick={()=>setVoidTarget(r)} className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-300">Batalkan</button>}
+        </div>
       </div>)}</div>}
     </div>
     {createOpen && <PurchaseForm parts={parts} onClose={()=>setCreateOpen(false)} onSubmit={submitPurchase} saving={saving}/>}
     {payTarget && <SupplierPaymentForm purchase={payTarget} onClose={()=>setPayTarget(null)} onSubmit={submitPayment} saving={saving}/>}
-    {voidTarget && <VoidPurchaseForm purchase={voidTarget} onClose={()=>setVoidTarget(null)} onSubmit={submitVoid} saving={saving}/>} 
+    {voidTarget && <VoidPurchaseForm purchase={voidTarget} onClose={()=>setVoidTarget(null)} onSubmit={submitVoid} saving={saving}/>}
+    {detailTarget && <PurchaseDetail purchase={detailTarget} onClose={()=>setDetailTarget(null)}/>} 
   </div>;
 }
 
@@ -148,7 +153,7 @@ function PurchaseForm({parts,onClose,onSubmit,saving}) {
         <div className="col-span-12 sm:col-span-6"><Select value={it.sparepart_id} onChange={e=>{const p=parts.find(x=>x.id===e.target.value);update(idx,'sparepart_id',e.target.value);if(p)update(idx,'unit_cost',p.purchase_price||0);}}><option value="">Pilih sparepart</option>{parts.map(p=><option key={p.id} value={p.id}>{p.name} · stok {p.stock}</option>)}</Select></div>
         <div className="col-span-4 sm:col-span-2"><TextInput type="number" min="1" value={it.quantity} onChange={e=>update(idx,'quantity',e.target.value)} placeholder="Qty"/></div>
         <div className="col-span-6 sm:col-span-3"><TextInput value={toRupiahInput(it.unit_cost)} onChange={e=>update(idx,'unit_cost',parseRupiahInput(e.target.value))} placeholder="Harga pokok"/></div>
-        <div className="col-span-2 sm:col-span-1 flex items-center text-xs">{formatRupiah((Number(it.quantity)||0)*(Number(it.unit_cost)||0))}</div>
+        <div className="col-span-2 sm:col-span-1 flex items-center justify-between gap-1 text-xs">{formatRupiah((Number(it.quantity)||0)*(Number(it.unit_cost)||0))}<button type="button" disabled={items.length===1} onClick={()=>setItems(a=>a.filter((_,i)=>i!==idx))} aria-label={`Hapus item ${idx+1}`} title="Hapus item" className="rounded-md p-1 text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-30"><Trash2 size={15}/></button></div>
       </div>)}<button type="button" onClick={()=>setItems(a=>[...a,{sparepart_id:'',quantity:1,unit_cost:0}])} className="text-xs font-semibold text-brand-600">+ Tambah item</button></div>
       <Field label="Catatan"><TextArea value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Nomor nota atau catatan"/></Field>
       <div className="flex items-end justify-end pb-4"><div className="text-right"><p className="text-xs text-slate-500">Total Pengadaan</p><p className="text-lg font-bold">{formatRupiah(total)}</p></div></div>
@@ -177,5 +182,45 @@ function VoidPurchaseForm({purchase,onClose,onSubmit,saving}) {
     <div className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">Stok akan dikurangi kembali. Pembatalan hanya tersedia jika belum ada pembayaran dan stok masih mencukupi. Riwayat pengadaan tetap disimpan.</div>
     <p className="mb-3 text-sm font-semibold">{purchase.supplier_name} · {formatRupiah(purchase.total_amount)}</p>
     <Field label="Alasan Pembatalan" required><TextArea value={reason} onChange={e=>setReason(e.target.value)} placeholder="Contoh: barang salah pesan atau transaksi dibatalkan supplier"/></Field>
+  </Modal>;
+}
+
+
+function PurchaseDetail({purchase,onClose}) {
+  const [items,setItems]=useState([]);
+  const [payments,setPayments]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    let active=true;
+    const loadDetail=async()=>{
+      setLoading(true);
+      const [itemRes,paymentRes]=await Promise.all([
+        supabase.from('supplier_purchase_items').select('id,sparepart_name,quantity,unit_cost,line_total').eq('purchase_id',purchase.id).order('created_at'),
+        supabase.from('supplier_payments').select('id,amount,payment_date,payment_method,notes').eq('purchase_id',purchase.id).order('payment_date',{ascending:true}),
+      ]);
+      if(!active)return;
+      if(itemRes.error||paymentRes.error)setError(itemRes.error?.message||paymentRes.error?.message||'Gagal memuat detail');
+      else {setItems(itemRes.data||[]);setPayments(paymentRes.data||[]);}
+      setLoading(false);
+    };
+    loadDetail();
+    return ()=>{active=false;};
+  },[purchase.id]);
+  return <Modal open onClose={onClose} title="Detail Pengadaan Sparepart" size="xl">
+    <div className="mb-4 grid gap-3 sm:grid-cols-2">
+      <div className="rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-800"><p className="font-semibold">{purchase.supplier_name}</p><p className="mt-1 text-xs text-slate-500">{formatDateShort(purchase.purchase_date)} · {purchase.payment_terms==='cash'?'Tunai':'Kredit'} · {purchase.status==='void'?'Dibatalkan':'Aktif'}</p></div>
+      <div className="rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-800"><p>Total <b>{formatRupiah(purchase.total_amount)}</b></p><p className="mt-1">Dibayar <b>{formatRupiah(purchase.paid_amount)}</b></p><p className="mt-1">Sisa <b>{formatRupiah(purchase.outstanding_amount)}</b></p></div>
+    </div>
+    {loading?<p className="py-8 text-center text-sm text-slate-500">Memuat detail...</p>:error?<p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>:<>
+      <h3 className="mb-2 text-sm font-semibold">Item Pengadaan</h3>
+      <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+        <table className="w-full min-w-[520px] text-sm"><thead className="bg-slate-50 text-left dark:bg-slate-800"><tr><th className="p-3">Sparepart</th><th className="p-3 text-right">Qty</th><th className="p-3 text-right">Harga Satuan</th><th className="p-3 text-right">Subtotal</th></tr></thead>
+          <tbody>{items.map(item=><tr key={item.id} className="border-t border-slate-100 dark:border-slate-800"><td className="p-3">{item.sparepart_name}</td><td className="p-3 text-right">{item.quantity}</td><td className="p-3 text-right">{formatRupiah(item.unit_cost)}</td><td className="p-3 text-right font-medium">{formatRupiah(item.line_total ?? Number(item.quantity)*Number(item.unit_cost))}</td></tr>)}</tbody>
+        </table>
+      </div>
+      <h3 className="mb-2 mt-5 text-sm font-semibold">Riwayat Pembayaran</h3>
+      {payments.length===0?<p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500 dark:bg-slate-800">Belum ada pembayaran tercatat.</p>:<div className="space-y-2">{payments.map(payment=><div key={payment.id} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-100 p-3 text-sm dark:border-slate-800"><div><p className="font-medium">{formatDateShort(payment.payment_date)} · {payment.payment_method}</p>{payment.notes&&<p className="mt-1 text-xs text-slate-500">{payment.notes}</p>}</div><b>{formatRupiah(payment.amount)}</b></div>)}</div>}
+    </>}
   </Modal>;
 }
