@@ -78,15 +78,36 @@ export default function SparepartPage() {
   const lowStockCount = items.filter((i) => i.stock <= i.low_stock_threshold).length;
 
   const handleDelete = async () => {
+    if (!deleting) return;
     setSaving(true);
     try {
+      // Check the audit ledger first so users get a clear explanation.
+      // The database FK remains the final protection against concurrent changes.
+      const { data: movement, error: historyError } = await supabase
+        .from('sparepart_stock_movements')
+        .select('id')
+        .eq('sparepart_id', deleting.id)
+        .limit(1)
+        .maybeSingle();
+
+      if (historyError) throw historyError;
+      if (movement) {
+        toast.error('Sparepart tidak dapat dihapus karena sudah memiliki riwayat pergerakan stok. Riwayat audit harus dipertahankan.');
+        setDeleting(null);
+        return;
+      }
+
       const { error } = await supabase.from('spareparts').delete().eq('id', deleting.id);
       if (error) throw error;
       toast.success('Sparepart berhasil dihapus');
       setDeleting(null);
       load();
     } catch (err) {
-      toast.error('Gagal menghapus: ' + err.message);
+      if (err.code === '23503' || err.message?.includes('sparepart_stock_movements_sparepart_id_fkey')) {
+        toast.error('Sparepart tidak dapat dihapus karena sudah memiliki riwayat pergerakan stok. Riwayat audit harus dipertahankan.');
+      } else {
+        toast.error('Gagal menghapus: ' + err.message);
+      }
     } finally {
       setSaving(false);
     }
