@@ -165,17 +165,20 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
 DECLARE v_prev text;
+DECLARE v_prev_ref text;
 BEGIN
   IF NEW.quantity IS NULL OR NEW.quantity <= 0 THEN
     RAISE EXCEPTION 'Jumlah pemakaian sparepart harus lebih dari nol' USING ERRCODE='23514';
   END IF;
   v_prev := current_setting('app.inventory_source', true);
+  v_prev_ref := current_setting('app.inventory_reference', true);
   PERFORM set_config('app.inventory_source','service_out',true);
   PERFORM set_config('app.inventory_reference',NEW.service_id::text,true);
   UPDATE public.spareparts SET stock=stock-NEW.quantity
   WHERE id=NEW.sparepart_id AND stock>=NEW.quantity;
   IF NOT FOUND THEN RAISE EXCEPTION 'Stok sparepart tidak mencukupi untuk pemakaian ini' USING ERRCODE='23514'; END IF;
   PERFORM set_config('app.inventory_source',COALESCE(v_prev,''),true);
+  PERFORM set_config('app.inventory_reference',COALESCE(v_prev_ref,''),true);
   RETURN NEW;
 END;
 $$;
@@ -188,12 +191,15 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
 DECLARE v_prev text;
+DECLARE v_prev_ref text;
 BEGIN
   v_prev := current_setting('app.inventory_source', true);
+  v_prev_ref := current_setting('app.inventory_reference', true);
   PERFORM set_config('app.inventory_source','service_restore',true);
   PERFORM set_config('app.inventory_reference',OLD.service_id::text,true);
   UPDATE public.spareparts SET stock=stock+OLD.quantity WHERE id=OLD.sparepart_id;
   PERFORM set_config('app.inventory_source',COALESCE(v_prev,''),true);
+  PERFORM set_config('app.inventory_reference',COALESCE(v_prev_ref,''),true);
   RETURN OLD;
 END;
 $$;
