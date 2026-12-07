@@ -281,7 +281,8 @@ function SparepartForm({ open, onClose, editing, onSaved }) {
     if (!validate()) return;
     setSaving(true);
     try {
-      const { stock: _displayOnlyStock, ...editableForm } = form;
+      const editableForm = { ...form };
+      delete editableForm.stock;
       const payload = {
         ...editableForm,
         ...(editing ? {} : { stock: 0 }),
