@@ -281,8 +281,9 @@ function SparepartForm({ open, onClose, editing, onSaved }) {
     if (!validate()) return;
     setSaving(true);
     try {
+      const { stock: _displayOnlyStock, ...editableForm } = form;
       const payload = {
-        ...form,
+        ...editableForm,
         ...(editing ? {} : { stock: 0 }),
         purchase_price: Number(form.purchase_price) || 0,
         selling_price: Number(form.selling_price) || 0,
