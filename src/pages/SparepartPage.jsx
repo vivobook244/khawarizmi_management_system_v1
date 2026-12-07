@@ -271,7 +271,6 @@ function SparepartForm({ open, onClose, editing, onSaved }) {
   const validate = () => {
     const e = {};
     if (!form.name.trim()) e.name = 'Nama wajib diisi';
-    if (form.stock < 0) e.stock = 'Stok tidak boleh negatif';
     if (form.selling_price < 0) e.selling_price = 'Harga tidak valid';
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -284,7 +283,7 @@ function SparepartForm({ open, onClose, editing, onSaved }) {
     try {
       const payload = {
         ...form,
-        stock: Number(form.stock) || 0,
+        ...(editing ? {} : { stock: 0 }),
         purchase_price: Number(form.purchase_price) || 0,
         selling_price: Number(form.selling_price) || 0,
         low_stock_threshold: Number(form.low_stock_threshold) || 0,
@@ -329,9 +328,15 @@ function SparepartForm({ open, onClose, editing, onSaved }) {
           <Field label="Supplier">
             <TextInput value={form.supplier} onChange={(e) => set('supplier', e.target.value)} />
           </Field>
-          <Field label="Stok" error={errors.stock}>
-            <TextInput type="number" min="0" value={form.stock} onChange={(e) => set('stock', e.target.value)} error={errors.stock} />
-          </Field>
+          {editing ? (
+            <Field label="Stok saat ini" hint="Perubahan stok dilakukan melalui menu Sesuaikan Stok agar tercatat di riwayat.">
+              <TextInput value={editing.stock} disabled />
+            </Field>
+          ) : (
+            <Field label="Stok awal" hint="Sparepart baru dimulai dari stok 0. Tambah stok melalui menu Sesuaikan Stok atau Pengadaan.">
+              <TextInput value="0" disabled />
+            </Field>
+          )}
           <Field label="Batas Stok Rendah" hint="Peringatan muncul jika stok <= batas ini">
             <TextInput type="number" min="0" value={form.low_stock_threshold} onChange={(e) => set('low_stock_threshold', e.target.value)} />
           </Field>
@@ -353,6 +358,21 @@ function SparepartForm({ open, onClose, editing, onSaved }) {
 }
 
 function SparepartView({ item, onClose }) {
+  const [movements, setMovements] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
+  useEffect(() => {
+    let active = true;
+    supabase.from('sparepart_stock_movements').select('*').eq('sparepart_id', item.id).order('created_at', { ascending: false }).limit(30)
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) setHistoryError(error.message);
+        else setMovements(data || []);
+        setHistoryLoading(false);
+      });
+    return () => { active = false; };
+  }, [item.id]);
+  const movementLabel = (type) => ({ opening_balance: 'Saldo awal', procurement_in: 'Pengadaan masuk', service_out: 'Pemakaian servis', service_restore: 'Pengembalian servis', manual_in: 'Penyesuaian masuk', manual_out: 'Penyesuaian keluar', stock_correction: 'Koreksi stok' }[type] || type);
   const Row = ({ label, value }) => (
     <div className="flex gap-2 py-1.5 text-sm">
       <span className="w-32 shrink-0 text-slate-500">{label}</span>
@@ -370,6 +390,20 @@ function SparepartView({ item, onClose }) {
       <Row label="Harga Jual" value={formatRupiah(item.selling_price)} />
       <Row label="Supplier" value={item.supplier} />
       <Row label="Catatan" value={item.notes} />
+      <div className="mt-4 border-t border-slate-200 dark:border-slate-700 pt-3">
+        <h3 className="font-semibold text-sm mb-2">Riwayat Pergerakan Stok</h3>
+        {historyLoading ? <p className="text-sm text-slate-500">Memuat riwayat...</p> : historyError ? <p className="text-sm text-red-600">Gagal memuat: {historyError}</p> : movements.length === 0 ? <p className="text-sm text-slate-500">Belum ada pergerakan stok.</p> : (
+          <div className="space-y-2 max-h-64 overflow-y-auto">
+            {movements.map((m) => (
+              <div key={m.id} className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-2.5 text-xs">
+                <div className="flex justify-between gap-2"><strong>{movementLabel(m.movement_type)}</strong><span className="text-slate-500">{new Date(m.created_at).toLocaleString('id-ID')}</span></div>
+                <div className="mt-1 text-slate-600 dark:text-slate-300">{m.balance_before} → {m.balance_after} ({m.movement_type === 'service_out' || m.movement_type === 'manual_out' ? '-' : '+'}{m.quantity})</div>
+                {m.reason && <p className="mt-1 text-slate-500">{m.reason}</p>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </Modal>
   );
 }
@@ -386,9 +420,13 @@ function StockAdjustModal({ item, onClose, onSaved }) {
     if (amt <= 0) { toast.error('Jumlah harus lebih dari 0'); return; }
     setSaving(true);
     try {
-      const newStock = type === 'add' ? item.stock + amt : item.stock - amt;
-      if (newStock < 0) { toast.error('Stok tidak boleh negatif'); setSaving(false); return; }
-      const { error } = await supabase.from('spareparts').update({ stock: newStock }).eq('id', item.id);
+      if (!reason.trim()) { toast.error('Alasan penyesuaian wajib diisi'); setSaving(false); return; }
+      const { error } = await supabase.rpc('adjust_sparepart_stock', {
+        p_sparepart_id: item.id,
+        p_direction: type,
+        p_quantity: amt,
+        p_reason: reason.trim(),
+      });
       if (error) throw error;
       toast.success('Stok berhasil disesuaikan');
       onSaved();
@@ -422,7 +460,7 @@ function StockAdjustModal({ item, onClose, onSaved }) {
       <Field label="Jumlah" required>
         <TextInput type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} />
       </Field>
-      <Field label="Alasan (opsional)">
+      <Field label="Alasan" required>
         <TextArea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Contoh: pembelian baru, rusak, hilang" />
       </Field>
     </Modal>
