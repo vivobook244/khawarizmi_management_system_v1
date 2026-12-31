@@ -124,7 +124,12 @@ export default function SparepartPage() {
           <div className="flex-1">
             <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Cari nama, merk, supplier..." />
           </div>
-          <Select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="!w-auto">\n            <option value="active">Aktif</option>\n            <option value="inactive">Nonaktif</option>\n            <option value="all">Semua Status</option>\n          </Select>\n          <Select value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }} className="!w-auto">
+          <Select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="!w-auto">
+            <option value="active">Aktif</option>
+            <option value="inactive">Nonaktif</option>
+            <option value="all">Semua Status</option>
+          </Select>
+          <Select value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }} className="!w-auto">
             <option value="">Semua Kategori</option>
             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </Select>
