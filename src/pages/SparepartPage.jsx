@@ -10,7 +10,7 @@ import { LoadingState, EmptyState, ErrorState } from '../components/States';
 import { Field, TextInput, TextArea, Select } from '../components/FormFields';
 import { formatRupiah, toRupiahInput, parseRupiahInput } from '../lib/format';
 import {
-  Plus, Eye, Pencil, Trash2, Cpu, AlertTriangle, Package, ArrowDownUp,
+  Plus, Eye, Pencil, Power, Cpu, AlertTriangle, Package, ArrowDownUp,
 } from 'lucide-react';
 
 const PAGE_SIZE = 8;
@@ -25,6 +25,7 @@ export default function SparepartPage() {
   const [error, setError] = useState(null);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('active');
   const [page, setPage] = useState(1);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -57,6 +58,7 @@ export default function SparepartPage() {
 
   const filtered = useMemo(() => {
     let r = items;
+    if (statusFilter !== 'all') r = r.filter((i) => statusFilter === 'active' ? i.is_active !== false : i.is_active === false);
     if (search.trim()) {
       const q = search.toLowerCase();
       r = r.filter((i) =>
@@ -67,7 +69,7 @@ export default function SparepartPage() {
     }
     if (categoryFilter) r = r.filter((i) => i.category === categoryFilter);
     return r;
-  }, [items, search, categoryFilter]);
+  }, [items, search, categoryFilter, statusFilter]);
 
   const paged = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
@@ -75,39 +77,20 @@ export default function SparepartPage() {
   }, [filtered, page]);
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
 
-  const lowStockCount = items.filter((i) => i.stock <= i.low_stock_threshold).length;
+  const lowStockCount = items.filter((i) => i.is_active !== false && i.stock <= i.low_stock_threshold).length;
 
   const handleDelete = async () => {
     if (!deleting) return;
     setSaving(true);
     try {
-      // Check the audit ledger first so users get a clear explanation.
-      // The database FK remains the final protection against concurrent changes.
-      const { data: movement, error: historyError } = await supabase
-        .from('sparepart_stock_movements')
-        .select('id')
-        .eq('sparepart_id', deleting.id)
-        .limit(1)
-        .maybeSingle();
-
-      if (historyError) throw historyError;
-      if (movement) {
-        toast.error('Sparepart tidak dapat dihapus karena sudah memiliki riwayat pergerakan stok. Riwayat audit harus dipertahankan.');
-        setDeleting(null);
-        return;
-      }
-
-      const { error } = await supabase.from('spareparts').delete().eq('id', deleting.id);
+      const nextActive = deleting.is_active === false;
+      const { error } = await supabase.from('spareparts').update({ is_active: nextActive }).eq('id', deleting.id);
       if (error) throw error;
-      toast.success('Sparepart berhasil dihapus');
+      toast.success(nextActive ? 'Sparepart diaktifkan kembali' : 'Sparepart dinonaktifkan');
       setDeleting(null);
-      load();
+      await load();
     } catch (err) {
-      if (err.code === '23503' || err.message?.includes('sparepart_stock_movements_sparepart_id_fkey')) {
-        toast.error('Sparepart tidak dapat dihapus karena sudah memiliki riwayat pergerakan stok. Riwayat audit harus dipertahankan.');
-      } else {
-        toast.error('Gagal menghapus: ' + err.message);
-      }
+      toast.error('Gagal mengubah status sparepart: ' + err.message);
     } finally {
       setSaving(false);
     }
@@ -141,7 +124,7 @@ export default function SparepartPage() {
           <div className="flex-1">
             <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Cari nama, merk, supplier..." />
           </div>
-          <Select value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }} className="!w-auto">
+          <Select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="!w-auto">\n            <option value="active">Aktif</option>\n            <option value="inactive">Nonaktif</option>\n            <option value="all">Semua Status</option>\n          </Select>\n          <Select value={categoryFilter} onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }} className="!w-auto">
             <option value="">Semua Kategori</option>
             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </Select>
@@ -191,7 +174,7 @@ export default function SparepartPage() {
                             <IconBtn title="Lihat" onClick={() => setViewing(i)}><Eye size={16} /></IconBtn>
                             {canEdit && <IconBtn title="Stok" onClick={() => setAdjusting(i)}><ArrowDownUp size={16} /></IconBtn>}
                             {canEdit && <IconBtn title="Edit" onClick={() => { setEditing(i); setFormOpen(true); }}><Pencil size={16} /></IconBtn>}
-                            {canEdit && <IconBtn title="Hapus" onClick={() => setDeleting(i)} danger><Trash2 size={16} /></IconBtn>}
+                            {canEdit && <IconBtn title={i.is_active === false ? "Aktifkan kembali" : "Nonaktifkan"} onClick={() => setDeleting(i)} danger={i.is_active !== false}><Power size={16} /></IconBtn>}
                           </div>
                         </td>
                       </tr>
@@ -250,7 +233,7 @@ export default function SparepartPage() {
       )}
 
       <ConfirmDialog open={!!deleting} onClose={() => setDeleting(null)} onConfirm={handleDelete} loading={saving}
-        message={`Hapus sparepart "${deleting?.name}"?`} />
+        message={`${deleting?.is_active === false ? "Aktifkan kembali" : "Nonaktifkan"} sparepart "${deleting?.name}"? Riwayat transaksi dan stok tetap dipertahankan.`} />
     </div>
   );
 }
