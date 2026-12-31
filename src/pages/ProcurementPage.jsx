@@ -26,7 +26,7 @@ export default function ProcurementPage() {
     setLoading(true);
     const [purchaseRes, partsRes] = await Promise.all([
       supabase.from('supplier_purchase_balances').select('*').order('purchase_date', { ascending: false }),
-      supabase.from('spareparts').select('id,name,stock,purchase_price').order('name'),
+      supabase.from('spareparts').select('id,name,stock,purchase_price,is_active').order('name'),
     ]);
     if (purchaseRes.error) toast.error('Gagal memuat pengadaan: ' + purchaseRes.error.message);
     else setRows(purchaseRes.data || []);
@@ -197,7 +197,7 @@ function PurchaseForm({parts,onClose,onSubmit,saving,purchase=null}) {
       <Field label="Sumber Pembayaran" required><Select value={payment_terms} onChange={e=>setTerms(e.target.value)}><option value="cash">Tunai (langsung dibayar)</option><option value="credit">Kredit (hutang supplier)</option></Select></Field>
       {payment_terms==='cash' && <Field label="Metode Pembayaran"><Select value={payment_method} onChange={e=>setMethod(e.target.value)}><option>Transfer</option><option>Tunai</option><option>Debit</option></Select></Field>}
       <div className="sm:col-span-2 mt-2"><p className="mb-2 text-sm font-semibold">Item Pengadaan</p>{items.map((it,idx)=><div key={idx} className="grid grid-cols-12 gap-2 mb-2">
-        <div className="col-span-12 sm:col-span-6"><Select value={it.sparepart_id} onChange={e=>{const p=parts.find(x=>x.id===e.target.value);update(idx,'sparepart_id',e.target.value);if(p)update(idx,'unit_cost',p.purchase_price||0);}}><option value="">Pilih sparepart</option>{parts.map(p=><option key={p.id} value={p.id}>{p.name} · stok {p.stock}</option>)}</Select></div>
+        <div className="col-span-12 sm:col-span-6"><Select value={it.sparepart_id} onChange={e=>{const p=parts.find(x=>x.id===e.target.value);update(idx,'sparepart_id',e.target.value);if(p)update(idx,'unit_cost',p.purchase_price||0);}}><option value="">Pilih sparepart</option>{parts.filter(p=>p.is_active !== false || p.id === it.sparepart_id).map(p=><option key={p.id} value={p.id} disabled={p.is_active === false}>{p.name}{p.is_active === false ? ' — Nonaktif (historis)' : ` · stok ${p.stock}`}</option>)}</Select></div>
         <div className="col-span-4 sm:col-span-2"><TextInput type="number" min="1" value={it.quantity} onChange={e=>update(idx,'quantity',e.target.value)} placeholder="Qty"/></div>
         <div className="col-span-6 sm:col-span-3"><TextInput value={toRupiahInput(it.unit_cost)} onChange={e=>update(idx,'unit_cost',parseRupiahInput(e.target.value))} placeholder="Harga pokok"/></div>
         <div className="col-span-2 sm:col-span-1 flex items-center justify-between gap-1 text-xs">{formatRupiah((Number(it.quantity)||0)*(Number(it.unit_cost)||0))}<button type="button" disabled={items.length===1} onClick={()=>setItems(a=>a.filter((_,i)=>i!==idx))} aria-label={`Hapus item ${idx+1}`} title="Hapus item" className="rounded-md p-1 text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-30"><Trash2 size={15}/></button></div>
