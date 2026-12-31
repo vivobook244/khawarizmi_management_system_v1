@@ -418,6 +418,10 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
       if (!Number.isFinite(price) || price < 0) e[`price_${index}`] = 'Harga tidak boleh negatif';
       if (item.sparepart_id && Number.isInteger(quantity) && quantity > 0) {
         requestedByPart.set(item.sparepart_id, (requestedByPart.get(item.sparepart_id) || 0) + quantity);
+        const selectedPart = spareparts.find((part) => part.id === item.sparepart_id);
+        const original = originalItems.find((old) => old.id && old.id === item.id);
+        const unchangedHistorical = original && original.sparepart_id === item.sparepart_id && Number(original.quantity) === quantity && Number(original.price) === price;
+        if (selectedPart?.is_active === false && !unchangedHistorical) e.spareparts = `Sparepart ${selectedPart.name} sudah nonaktif dan tidak dapat digunakan untuk perubahan baru.`;
       }
     });
 
@@ -427,10 +431,8 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
     });
     requestedByPart.forEach((quantity, sparepartId) => {
       const part = spareparts.find((item) => item.id === sparepartId);
-      const unchangedInactive = part?.is_active === false && originalItems.some((old) => old.id === items.find((current) => current.sparepart_id === sparepartId)?.id && old.sparepart_id === sparepartId);
       const available = Number(part?.stock || 0) + (previouslyUsedByPart.get(sparepartId) || 0);
       if (!part) e.spareparts = 'Ada sparepart yang tidak ditemukan. Muat ulang halaman dan pilih kembali.';
-      else if (part.is_active === false && !unchangedInactive) e.spareparts = `Sparepart ${part.name} sudah nonaktif dan tidak dapat digunakan untuk perubahan baru.`;
       else if (quantity > available) e.spareparts = `Stok ${part.name} tidak cukup. Tersedia ${available}.`;
     });
 
