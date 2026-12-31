@@ -54,7 +54,7 @@ export default function ServicePage() {
         .order(sortBy, { ascending: sortDir === 'asc' });
       if (error) throw error;
       setServices(data || []);
-      const { data: sp } = await supabase.from('spareparts').select('id, name, stock, selling_price').order('name');
+      const { data: sp } = await supabase.from('spareparts').select('id, name, stock, selling_price, is_active').order('name');
       setSpareparts(sp || []);
     } catch (err) {
       setError(err.message);
@@ -427,8 +427,10 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
     });
     requestedByPart.forEach((quantity, sparepartId) => {
       const part = spareparts.find((item) => item.id === sparepartId);
+      const unchangedInactive = part?.is_active === false && originalItems.some((old) => old.id === items.find((current) => current.sparepart_id === sparepartId)?.id && old.sparepart_id === sparepartId);
       const available = Number(part?.stock || 0) + (previouslyUsedByPart.get(sparepartId) || 0);
       if (!part) e.spareparts = 'Ada sparepart yang tidak ditemukan. Muat ulang halaman dan pilih kembali.';
+      else if (part.is_active === false && !unchangedInactive) e.spareparts = `Sparepart ${part.name} sudah nonaktif dan tidak dapat digunakan untuk perubahan baru.`;
       else if (quantity > available) e.spareparts = `Stok ${part.name} tidak cukup. Tersedia ${available}.`;
     });
 
@@ -451,9 +453,19 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
       if (editing) {
         const { error } = await supabase.from('services').update(payload).eq('id', editing.id);
         if (error) throw error;
-        // delete old sparepart links (restores stock via trigger)
-        const { error: eDel } = await supabase.from('service_spareparts').delete().eq('service_id', editing.id);
-        if (eDel) throw eDel;
+        // Preserve unchanged historical rows (including inactive spareparts).
+        const unchanged = (old, current) => old.id === current.id && old.sparepart_id === current.sparepart_id && Number(old.quantity) === Number(current.quantity) && Number(old.price) === Number(current.price);
+        const rowsToDelete = originalItems.filter((old) => !items.some((current) => unchanged(old, current)));
+        for (const old of rowsToDelete) {
+          const { error: eDel } = await supabase.from('service_spareparts').delete().eq('id', old.id);
+          if (eDel) throw eDel;
+        }
+        const rowsToInsert = items.filter((current) => !originalItems.some((old) => unchanged(old, current)));
+        if (rowsToInsert.length) {
+          const rows = rowsToInsert.map((it) => ({ service_id: editing.id, sparepart_id: it.sparepart_id, sparepart_name: it.sparepart_name, quantity: Number(it.quantity), price: Number(it.price) }));
+          const { error: eIns } = await supabase.from('service_spareparts').insert(rows);
+          if (eIns) throw eIns;
+        }
       } else {
         const invNum = generateInvoiceNumber('SRV');
         const { data, error } = await supabase.from('services').insert({ ...payload, invoice_number: invNum }).select().single();
@@ -461,15 +473,9 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
         serviceId = data.id;
       }
 
-      // re-insert sparepart links (decrements stock via trigger)
-      if (items.length) {
-        const rows = items.map((it) => ({
-          service_id: serviceId,
-          sparepart_id: it.sparepart_id,
-          sparepart_name: it.sparepart_name,
-          quantity: Number(it.quantity),
-          price: Number(it.price),
-        }));
+      // New services insert all selected sparepart rows.
+      if (!editing && items.length) {
+        const rows = items.map((it) => ({ service_id: serviceId, sparepart_id: it.sparepart_id, sparepart_name: it.sparepart_name, quantity: Number(it.quantity), price: Number(it.price) }));
         const { error: eIns } = await supabase.from('service_spareparts').insert(rows);
         if (eIns) throw eIns;
       }
@@ -581,9 +587,9 @@ function ServiceForm({ open, onClose, editing, spareparts, onSaved }) {
                   <div className="col-span-12 sm:col-span-5">
                     <Select value={it.sparepart_id} onChange={(e) => updateSparepartRow(idx, 'sparepart_id', e.target.value)}>
                       <option value="">Pilih sparepart</option>
-                      {spareparts.map((sp) => (
-                        <option key={sp.id} value={sp.id} disabled={sp.stock <= 0}>
-                          {sp.name} (Stok: {sp.stock})
+                      {spareparts.filter((sp) => sp.is_active !== false || sp.id === it.sparepart_id).map((sp) => (
+                        <option key={sp.id} value={sp.id} disabled={sp.is_active === false || (sp.stock <= 0 && sp.id !== it.sparepart_id)}>
+                          {sp.name}{sp.is_active === false ? ' — Nonaktif (historis)' : ` (Stok: ${sp.stock})`}
                         </option>
                       ))}
                     </Select>
