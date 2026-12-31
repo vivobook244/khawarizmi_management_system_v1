@@ -210,7 +210,7 @@ export default function SparepartPage() {
                       <IconBtn title="Lihat" onClick={() => setViewing(i)}><Eye size={16} /></IconBtn>
                       {canEdit && <IconBtn title="Stok" onClick={() => setAdjusting(i)}><ArrowDownUp size={16} /></IconBtn>}
                       {canEdit && <IconBtn title="Edit" onClick={() => { setEditing(i); setFormOpen(true); }}><Pencil size={16} /></IconBtn>}
-                      {canEdit && <IconBtn title="Hapus" onClick={() => setDeleting(i)} danger><Trash2 size={16} /></IconBtn>}
+                      {canEdit && <IconBtn title={i.is_active === false ? "Aktifkan kembali" : "Nonaktifkan"} onClick={() => setDeleting(i)} danger={i.is_active !== false}><Power size={16} /></IconBtn>}
                     </div>
                   </div>
                 );
